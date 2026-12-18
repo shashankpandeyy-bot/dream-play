@@ -1,5 +1,7 @@
 # 03 · Technical plan
 
+> **Superseded (Dec 18 2026):** this doc describes the earlier runner direction. The game is now an isometric puzzle and illusion game; see `02-game-design.md` and `CLAUDE.md`.
+
 ## Built in foundation 0.1
 
 | Module | File | Tested |

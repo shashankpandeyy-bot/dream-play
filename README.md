@@ -1,10 +1,22 @@
 # Dream Play
 
-Mira is trapped in a dream inside a dream. Fly through her dreams, shatter the glass, bend impossible streets back into shape and wake her up.
+Mira is lost in a dream inside a dream. Paths that **look** joined **are** joined: turn wheels, pull drawbridges, slide levers and grow toy blocks until the impossible route to the door appears.
 
-A mobile-first 3D game built with React, TypeScript, three.js and React Three Fiber.
+An isometric puzzle and illusion game for phone and desktop, built with React, TypeScript, three.js and React Three Fiber.
 
-**Status: foundation build 0.1.** The scene, camera, city environment, quality tiers, saves, menu, HUD, pause and error handling work. Gameplay systems come next, in the order set out in [`docs/06-backlog.md`](docs/06-backlog.md).
+## What's in it
+
+- **Dream Story (single player):** 12 dreams across three worlds: Cloud Citadel, Toy Attic and Sunken Ruins.
+- **Duel vs Echo (human vs AI):** turn-based race to the door against an AI rival on a shared board.
+- **Friend Duel (multiplayer):** the same duel for two people passing one device.
+- **AI at every step:**
+  - **Lumi** solves the dream alongside you. A hint names the next step and says how many dream states she searched.
+  - **Dream Sense** (0–100) rates how you solve, against Echo's par, hints and time. It sets how soon Lumi offers help and how hard Echo plays.
+  - **Echo** looks two moves ahead. Its strength adapts to your Dream Sense, or you can pick Sleepy or Lucid.
+  - After every dream, Lumi writes a short report.
+- **Lobby in the style of mobile action games:** XP level, stars and shards in the top bar, Dream Sense and daily missions down the side, mode cards, a big PLAY button, a Dream Map, a Wardrobe of cloak colours and How to play.
+
+All characters, worlds and levels are original to this game.
 
 ## Run it
 
@@ -13,32 +25,25 @@ npm install
 npm run dev
 ```
 
-Open the printed local address. Click **Enter the dream**; press Esc or P (or the pause button) to pause.
-
 ## Check it
 
 ```bash
 npm run typecheck
-npm test
+npm test            # puzzle rules, solver, every level solvable, duels fair, saves
 npm run lint
 npm run build
+npm run test:e2e    # Playwright, desktop and phone (run `npx playwright install chromium` once)
 ```
 
-`npm run test:e2e` runs the Playwright smoke test (run `npx playwright install chromium` once first).
+## How it's built
 
-## Docs
+The puzzle model is plain TypeScript in `src/puzzle/`, with no rendering:
 
-| | |
-|---|---|
-| [01 Architecture assessment](docs/01-architecture-assessment.md) | What the hackathon build did well and why it was rebuilt |
-| [02 Game design](docs/02-game-design.md) | Story, loop, worlds, modes, adaptive AI |
-| [03 Technical plan](docs/03-technical-plan.md) | Systems, physics, deployment, risks |
-| [04 Art direction](docs/04-art-direction.md) | Look, colour language, materials |
-| [05 Level 1 spec](docs/05-level-01-spec.md) | The first polished 60–90 s level |
-| [06 Backlog](docs/06-backlog.md) | Prioritised work list |
+- `rules.ts`: tiles, mechanisms, and the illusion rule. The camera looks along (1,1,1), so two tiles that line up on screen are linked.
+- `solver.ts`: a breadth-first search used for par, hints and tests.
+- `duel.ts`: duel rules and Echo's minimax.
+- `levels.ts`: the level data.
 
-Working with Claude Code in this folder: see [`CLAUDE.md`](CLAUDE.md) and the skills in `.claude/skills`.
+`src/game/profile.ts` holds the player profile, the Dream Sense director, missions and skins. `src/scene/` draws the board with R3F. `src/ui/` holds the React screens. See [`CLAUDE.md`](CLAUDE.md) for the architecture rules and [`docs/02-game-design.md`](docs/02-game-design.md) for the design.
 
-## Stack
-
-React 19 · TypeScript · three r187 · @react-three/fiber 9 · drei 10 · @react-three/rapier · @react-three/postprocessing · Zustand · Vite · Vitest · Playwright · oxlint · Prettier
+The first hackathon build, a one-file Smash Hit-style runner, is kept at `reference/` for comparison.

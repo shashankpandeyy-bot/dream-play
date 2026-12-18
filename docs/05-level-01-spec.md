@@ -1,5 +1,7 @@
 # 05 · Level 1 spec – "First Shatter"
 
+> **Superseded (Dec 18 2026):** this doc describes the earlier runner direction. The game is now an isometric puzzle and illusion game; see `02-game-design.md` and `CLAUDE.md`.
+
 The first polished 60–90 second experience. Everything else waits until this level feels great.
 
 | | |

@@ -5,11 +5,9 @@ import type { QualityTier } from '../systems/PerformanceManager';
  * so destruction, audio, scoring and UI can be developed independently.
  */
 export type GameEvents = {
-  'glass:shatter': { id: string; x: number; y: number; z: number };
-  'crystal:collect': { id: string };
-  'player:crash': { z: number };
-  'level:complete': { levelId: string };
   'quality:change': { tier: QualityTier };
+  /** A walk or turn finished animating; the scene is settled. */
+  'board:settled': { seq: number };
 };
 
 type Handler<T> = (payload: T) => void;

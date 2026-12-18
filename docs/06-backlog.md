@@ -1,5 +1,7 @@
 # 06 · Prioritised backlog
 
+> **Superseded (Dec 18 2026):** this doc describes the earlier runner direction. The game is now an isometric puzzle and illusion game; see `02-game-design.md` and `CLAUDE.md`.
+
 **P0** = needed for the first playable level · **P1** = needed for World 1 · **P2** = needed for parity with v3 · **P3** = after launch.
 
 | # | Pri | Item | Size | Depends on |

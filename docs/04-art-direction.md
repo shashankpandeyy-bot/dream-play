@@ -1,5 +1,7 @@
 # 04 · Art direction
 
+> **Superseded (Dec 18 2026):** this doc describes the earlier runner direction. The game is now an isometric puzzle and illusion game; see `02-game-design.md` and `CLAUDE.md`.
+
 ## One line
 
 **A warm, glowing dream that turns strange** – soft dusk light, crisp glass, cyan crystals, and architecture that misbehaves.

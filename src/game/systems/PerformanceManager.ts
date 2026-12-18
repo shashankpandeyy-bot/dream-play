@@ -16,7 +16,14 @@ export interface QualitySettings {
 
 export const QUALITY: Record<QualityTier, QualitySettings> = {
   low: { tier: 'low', maxDpr: 1, shardBudget: 90, particleBudget: 80, postprocessing: false, sceneryDensity: 0.5 },
-  medium: { tier: 'medium', maxDpr: 1.25, shardBudget: 180, particleBudget: 160, postprocessing: false, sceneryDensity: 0.75 },
+  medium: {
+    tier: 'medium',
+    maxDpr: 1.25,
+    shardBudget: 180,
+    particleBudget: 160,
+    postprocessing: false,
+    sceneryDensity: 0.75,
+  },
   high: { tier: 'high', maxDpr: 1.6, shardBudget: 320, particleBudget: 260, postprocessing: true, sceneryDensity: 1 },
 };
 

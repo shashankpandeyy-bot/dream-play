@@ -1,5 +1,7 @@
 # 01 · Architecture assessment of Dream Play v3
 
+> **Superseded (Dec 18 2026):** this doc describes the earlier runner direction. The game is now an isometric puzzle and illusion game; see `02-game-design.md` and `CLAUDE.md`.
+
 **Subject:** the hackathon build, `reference/dream-play-v3-single-file.html` (live as a Claude artifact).
 **Date:** 18 Dec 2026.
 

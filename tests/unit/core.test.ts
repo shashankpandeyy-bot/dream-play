@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../../src/game/core/EventBus';
 import { initialTier, stepTier, QUALITY } from '../../src/game/systems/PerformanceManager';
-import { cameraPose, fovForAspect } from '../../src/game/player/CameraController';
-import { WORLD } from '../../src/game/core/constants';
 
 describe('EventBus', () => {
   it('delivers payloads and unsubscribes', () => {
@@ -45,21 +43,5 @@ describe('PerformanceManager', () => {
 
   it('never renders phones above 1.6x pixel ratio', () => {
     for (const q of Object.values(QUALITY)) expect(q.maxDpr).toBeLessThanOrEqual(1.6);
-  });
-});
-
-describe('CameraController', () => {
-  it('flies toward -z at eye height', () => {
-    const p = cameraPose(100, 0);
-    expect(p.z).toBe(-100);
-    expect(Math.abs(p.y - WORLD.cameraHeight)).toBeLessThan(0.05);
-  });
-
-  it('keeps field of view in a sane range for any screen shape', () => {
-    for (const aspect of [0.4, 0.46, 0.75, 1, 1.78, 2.4]) {
-      const f = fovForAspect(aspect);
-      expect(f).toBeGreaterThanOrEqual(60);
-      expect(f).toBeLessThanOrEqual(80);
-    }
   });
 });

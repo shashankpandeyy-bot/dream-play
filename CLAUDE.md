@@ -1,16 +1,23 @@
 # Dream Play – project guide for Claude
 
-Dream Play is a mobile-first 3D game. Mira is trapped in a dream inside a dream; the player flies forward through dream layers, throws marbles to shatter glass, collects crystals for more marbles, solves perspective and mirror illusions, and wakes her up. Four worlds (City, Hotel, Snow fortress, Limbo), 20 levels, a boss per world, an AI rival (Echo), a duel mode and endless mode.
+Dream Play is a mobile-first isometric puzzle and illusion game. Mira is lost in a dream inside a dream. Paths that look joined on screen are joined, so the player turns wheels, slides levers and grows toy blocks until the impossible route to the door appears.
 
-This repository is the rebuild. The original hackathon build is a single HTML file kept at `reference/dream-play-v3-single-file.html` for porting: read it, don't edit it.
+The game has:
+- 12 story levels in 3 worlds (Cloud Citadel, Toy Attic, Sunken Ruins).
+- Turn-based duels against Echo (AI) or a friend on the same device.
+- AI at every step: Lumi's solver-driven hints, the Dream Sense difficulty director, Echo's adaptive minimax and the post-dream report.
+
+The original hackathon build, a single HTML runner, is kept at `reference/dream-play-v3-single-file.html`. Read it; don't edit it.
 
 ## Status
 
-Foundation build 0.1: scene, camera, environment, quality tiers, saves, menu, HUD, pause, error handling. **Game systems (throwing, shattering, crashing, scoring, illusions, AI) are not built yet and wait for the owner's approval of the plan in `docs/`.** Don't start a major system without that approval.
+Playable build, Dec 18 2026. The owner chose the puzzle and illusion direction and approved building the game systems. The design is in `docs/02-game-design.md`. Docs 01 and 03–06 describe the old runner and are marked superseded.
 
 ## Stack
 
-React 19 · TypeScript 7 · three r187 · @react-three/fiber 9 · drei 10 · @react-three/rapier 2 (installed, not yet used) · @react-three/postprocessing · Zustand 5 · Vite 8 · Vitest · Playwright · oxlint · Prettier. Capacitor is planned for app-store builds, not installed.
+React 19 · TypeScript 7 · three r187 · @react-three/fiber 9 · drei 10 · Zustand 5 · Vite 8 · Vitest · Playwright · oxlint · Prettier.
+- Rapier and postprocessing are installed but unused. Avoid Rapier: its WASM is a risk in the artifact CSP.
+- Capacitor is planned for app-store builds and is not installed.
 
 ## Commands
 
@@ -28,32 +35,44 @@ In the Claude desktop app, preview with `preview_start` name `dream-play-dev` (p
 
 ## Architecture rules
 
-- **React renders menus and UI. three.js work happens in R3F `useFrame` with refs.**
-- **Per-frame values go in `src/game/core/runtime.ts`.** The HUD reads them in its own rAF loop and writes to the DOM. Never call React `setState` or a Zustand setter every frame.
-- **Zustand (`src/store`) is for low-frequency UI state only:** screen, quality tier, settings.
-- **Systems talk through the typed event bus** (`src/game/core/EventBus.ts`). Add an event to `GameEvents` before emitting it.
-- **Share geometry and materials** through `src/components/sharedAssets.ts`. Repeated scenery is an `InstancedMesh`.
-- **No allocation inside `useFrame`.** Hoist scratch vectors and matrices.
-- **The environment is a treadmill:** one 48 m period (`WORLD.environmentPeriod`) repeated; the group snaps by whole periods.
-- **Quality tiers** (`src/game/systems/PerformanceManager.ts`) own every budget: DPR, shard and particle counts, scenery density, post-processing. Change budgets there.
+- **Puzzle logic is pure TypeScript in `src/puzzle/`, with no React or three.js.**
+  - `rules.ts`: tiles, mechanisms, the illusion rule, safety checks.
+  - `solver.ts`: BFS for par and hints; results are cached per level.
+  - `duel.ts`: duel rules and Echo.
+  - `levels.ts`: level data.
+  - Every level must pass `tests/unit/puzzle.test.ts`: solvable, no overlapping tiles in any reachable state, every mechanism reachable by a handle or plate.
+- **The illusion rule:**
+  - The camera is orthographic and looks along (1,1,1).
+  - Block p links to q when q = p + e + k(1,1,1), with k > 0 for e ∈ {+x,+z} and k < 0 for e ∈ {−x,−z}.
+  - Both tiles must be visible (no solid cell in front along the view axis).
+  - Never change the camera direction without changing this rule.
+- **React renders menus and the HUD. three.js work happens in R3F `useFrame` with refs.** Mechanism and walk animation live in refs in `src/scene/Board.tsx`.
+- **Zustand (`src/store/gameStore.ts`) holds screens, the current play and the profile.**
+  - Every `set` copies the `play` object.
+  - Timers must check identity on `play.story` or `play.duel`, never on `play` itself.
+- **Per-frame flags go in `src/game/core/runtime.ts`.** Never call `setState` every frame.
+- **Share geometry and materials** through `src/scene/assets.ts`.
 - **Paused means `frameloop='never'`.** The game also pauses when the tab is hidden.
-- **Storage can throw** (sandboxed frames, private mode). Only `SaveManager` touches `localStorage`.
-- **Data, not code, for content:** worlds in `src/data/worlds.ts`, levels in `src/data/levels/`, validated by `validateLevel`.
-- **No network at runtime** apart from Google Fonts: no CDN models or HDR files. Assets go in `public/`.
+- **Storage can throw** (the artifact sandbox, private mode). Only `SaveManager` touches `localStorage`.
+  - `saves` is created at the end of `profile.ts`, because migration reads `SKINS`.
+- **No network at runtime** apart from Google Fonts. Sound is synthesised in `src/game/audio.ts`.
 - TypeScript is strict with `erasableSyntaxOnly`: no `enum`, no constructor parameter properties, no namespaces.
 
 ## Folder map
 
 ```
-src/app        shell, canvas, error handling      src/scenes      LevelScene, MainMenu
-src/game/core  constants, event bus, runtime       src/components  3D building blocks + sharedAssets
-src/game/player camera                             src/ui          HUD, pause menu, error card
-src/game/levels level types + validator            src/store       Zustand UI store
-src/game/systems save, performance (+ future systems)
-src/data       worlds and levels                   src/styles      global.css (design tokens)
-tests/unit     Vitest                              tests/e2e       Playwright
-docs           design and planning docs            reference       v3 single-file build
+src/puzzle     rules, solver, duel + Echo, levels    src/scene   Stage (camera), Board, Dreamer, Props, assets
+src/game       profile + director, audio, core/     src/ui      Lobby, Map, DuelSetup, Wardrobe, Play HUD, Results
+src/store      gameStore (screens, play, actions)   src/app     App, GameShell, error handling
+tests/unit     Vitest                               tests/e2e   Playwright (desktop + phone)
+docs           design docs                          reference   v3 single-file build
 ```
+
+## Publishing
+
+`npm run build`, then publish every file in `dist/` with `publish_files`.
+- The puzzle build is the artifact "Dream Play", slug `b6a511de-0271-4fee-9172-4439c61b6afc`.
+- The old hackathon artifact (slug `3e146724-…`) stays untouched.
 
 ## Done means
 

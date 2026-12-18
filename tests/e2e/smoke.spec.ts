@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('menu → play → pause → resume → menu, with no console errors', async ({ page }) => {
+test('lobby → story dream → hint → pause → lobby → duel vs Echo, with no console errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -8,27 +8,30 @@ test('menu → play → pause → resume → menu, with no console errors', asyn
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /dream/i })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Enter the dream' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // First visit: the how-to-play card, then it is remembered.
+  await page.getByRole('button', { name: 'Let’s dream' }).click();
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'How to play' })).toBeHidden();
 
-  // The progress bar advances while the camera flies.
-  const bar = page.getByTestId('progress');
-  const before = await bar.evaluate((el) => getComputedStyle(el).transform);
-  await page.waitForTimeout(1500);
-  const after = await bar.evaluate((el) => getComputedStyle(el).transform);
-  expect(after).not.toBe(before);
+  await page.getByRole('button', { name: /^Play/ }).click();
+  await expect(page.getByText('Wake Up, Mira')).toBeVisible();
+
+  // Lumi's hint comes from the solver.
+  await page.getByRole('button', { name: 'Hint' }).click();
+  await expect(page.getByText(/dream states/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Pause' }).click();
-  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByRole('button', { name: 'Resume' })).toBeHidden();
-
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Main menu' }).click();
-  await expect(page.getByRole('button', { name: 'Enter the dream' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to lobby' }).click();
+
+  // Human vs AI: Echo answers the player's move.
+  await page.getByRole('button', { name: /Duel vs Echo/ }).click();
+  await page.getByRole('button', { name: /^Play/ }).click();
+  await expect(page.getByText(/Your turn/)).toBeVisible();
 
   expect(errors).toEqual([]);
 });

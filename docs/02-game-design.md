@@ -1,70 +1,72 @@
-# 02 · Game design document
+# Game design: Dream Play (puzzle and illusion direction, Dec 18 2026)
 
-## Pitch
+Earlier docs in this folder describe the runner direction. It was replaced on Dec 18 2026 by this design, at the owner's request.
 
-**Wake Mira up.** Fly through her dreams, shatter the glass that traps her, and bend impossible streets back into shape. Each dream hides a deeper one. Every layer is stranger, faster and more personal, and an AI that learns how you play is trying to keep her asleep.
+## Fantasy
 
-Influences: Smash Hit (shatter flow), Inception (layers, folding cities, the kick), Monument Valley (impossible geometry), Subway Surfers and Candy Crush (short sessions, map, stars, daily reasons to return).
+Mira is lost in layered dreams. Each dream is a small isometric diorama. The dream follows one rule: **if two paths look joined, they are joined.** She wakes by reaching the glowing door.
 
-## Core loop (one level, 60–90 s)
+## Core loop
 
-1. The camera flies forward on rails.
-2. Tap to throw a marble where you tap. Marbles are your life: a pane you hit with your face costs 10.
-3. Crystals give +3 marbles. Run out of marbles → the dream collapses.
-4. Some stretches contain an illusion beat (see below) that opens the way forward.
-5. Reach the door; earn 1–3 stars from marbles left and accuracy.
+1. Look at the diorama.
+2. Tap tiles to walk, or tap golden handles to change the world (rotate, slide, grow).
+3. Find the view in which the path lines up, and walk through the impossible join.
+4. Reach the door and earn stars, shards and XP.
+5. The next dream is a little harder; the lobby shows missions, Dream Sense and the next unlock.
 
-## Meta loop
+## Mechanics
 
-- **Dream map:** 20 levels in 4 worlds, star gates (0, 6, 16, 28 stars) before each world.
-- **Shards** (soft currency) from runs → **skins** for the marble (Marble, Moonstone, Ember, Prism, Void).
-- **Daily chest** with a streak.
-- **Endless "deeper dream"** for high scores after level 5.
+| Mechanic | Taught in | Notes |
+|---|---|---|
+| Walk (tap a tile) | c1 | Breadth-first path; dots show where she can reach |
+| Rotator (wheel) | c2 | Quarter turns about x, y or z |
+| Illusion link | c3 | Tiles that line up on screen connect if both are visible |
+| Two mechanisms together | c4 | Order matters |
+| Lens (growing toy block) | t1 | Grows a block from 1 to 2 or 3 cells |
+| Slider (lift) | t2 | Moves along steps |
+| Double illusion | t3 | Climb in order to fall through the view |
+| No illusions | t4 | `illusions:false`: real paths only |
+| Drawbridge | r1 | A rotator about a horizontal axis |
+| Pressure plate | r2–r4 | Stopping on a plate moves a linked mechanism |
 
-## Worlds and bosses
-
-| World | Levels | Mood | Boss (hp) | Boss trick |
-|---|---|---|---|---|
-| City (dusk) | 1–5 | Paris street folding over itself | The Architect (5) | Builds walls you can't break; weak gems appear in sequence |
-| Hotel of Hours | 6–10 | Rotating corridor, clocks | The Warden (6) | Locks doors; keys hidden in mirrors |
-| Snow fortress | 11–15 | White silence, ice lattices | The Mirror (7) | Reads your aim and hides gems on your weak side |
-| Limbo | 16–20 | Shoreline and ruins, unconstructed | The Shade (8) | Pulls you back into earlier layers |
-
-## New mechanics in the rebuild
-
-1. **Perspective bridges** – two halves of a path line up only from one viewpoint; shatter the pane hiding the missing piece while aligned.
-2. **Mirror panes** – the way out is only visible in a reflection; break the right mirror.
-3. **World bends** – the street rolls up into a wall or ceiling, Inception-style. Throwing still works; the corridor rotates.
-4. **Dream layers inside a level** – breaking a gold pane drops you a layer deeper for a short bonus stretch with slowed time ("the kick" returns you).
+Safety rules: a mechanism will not move if it would drop or crush a dreamer, or turn a bridge someone is standing on.
 
 ## Modes
 
-| Mode | Who | Notes |
-|---|---|---|
-| Story | Single player | The 20-level map |
-| Echo rival | Player vs AI | A ghost that plays the same level at about your skill; beat its score |
-| Duel | Human vs human (same device, split turns) or vs AI bot | Same seed for both; best score wins |
-| Endless | Single | Layers get faster; leaderboard on device |
+- **Story:** 12 levels in 3 worlds of 4. Stars: 3 for no hints and moves ≤ par+1; 2 for ≤1 hint and moves ≤ 2·par+2; otherwise 1. Clearing a level unlocks the next.
+- **Duel vs Echo:** a shared board with two doors' worth of routes.
+  - Each turn is a walk of ≤3 tiles, or one mechanism move.
+  - A mechanism that just moved is locked for one turn.
+  - 30 turns in all. The first to the door wins; otherwise the player closer by solver distance wins.
+- **Friend Duel:** the same rules for two players passing one device.
 
-Online multiplayer is out of scope until after launch (see 06 backlog).
+## AI at every step
 
-## Difficulty and adaptive AI
+- **Solver:** finds par for every level, checks that each level is solvable in tests, and drives hints.
+- **Lumi (hint guide):** offers help after `18 + 0.45 × Dream Sense` seconds idle. She talks more while Dream Sense is under 55. Her report after each dream covers moves vs par, illusions found and hints used.
+- **Dream Sense (director):** a rating from 0 to 100, updated after every solve and duel. The weight of each update grows with level difficulty.
+- **Echo (rival):** 2-ply minimax on distance difference, with a tempo bonus. Noise and blunder rate scale with (1 − skill). Adaptive skill follows Dream Sense. Each move carries a one-line "thought" shown to the player.
 
-- **Chosen difficulty** (Nap / Dream / Nightmare) sets speed ×0.82 / ×1 / ×1.17, starting marbles 45 / 32 / 25 and aim help.
-- **Player model** (kept in the save): skill, accuracy, early/late throw tendency, crash rate, aim bias left/right.
-- **Director** adjusts within a level: after two crashes in 20 s, speed −6% and one extra crystal row; after a clean streak, +4% and one fewer crystal. Never more than ±12% from the level's design.
-- **Boss AI** places weak-spot gems opposite the player's aim bias and reveals one at a time.
-- **Echo** targets a score gap that shrinks as the player improves (lerp from 1.5 s ahead to 0.45 s).
-- All AI is deterministic for a given seed and player model, so duels are fair and tests are possible.
+## Progression and retention
 
-## Characters
+- XP levels, with a rank from Dream Sense: Sleepwalker, Daydreamer, Lucid Dreamer, Dream Architect.
+- Shards: earned from first clears, star upgrades and missions; spent on cloak colours in the Wardrobe.
+- Daily missions: three a day, chosen by a day seed, from a pool (clear dreams, earn stars, solve without hints, beat Echo, play duels, walk an illusion).
 
-- **Mira** – the dreamer; seen in cut-in cards and at each door.
-- **Echo** – the rival; a translucent copy of the player's marble trail.
-- **The four bosses** – each with an intro line and a defeat line (from v3).
+## UI language
 
-## Success measures for the first polished slice
+The lobby borrows the structure of mobile action-game lobbies:
 
-- A new player finishes level 1 in under 2 tries.
-- 60 fps on a 2021 mid-range phone (low tier) and a 2020 MacBook Air (high tier).
-- Players replay level 1 for 3 stars without being asked.
+- The hero character stands centre stage on a 3D island.
+- The top bar shows profile, currencies and settings.
+- Info cards sit on the left, mode cards on the right, and nav buttons bottom-left.
+- An oversized chamfered orange-gold PLAY button sits bottom-right.
+
+Panels are dark teal glass with cut corners. Labels are condensed italic (Barlow Condensed) and body text is Nunito. Touch targets are at least 48 px, and reduced motion is respected.
+
+## Next
+
+- Online duels: the artifact `room` capability, or a small server for the app build.
+- More worlds: mirror and gravity-flip mechanics, 8 levels per world.
+- Level editor, with solver-checked par.
+- Haptics and sound polish for the Capacitor build.
