@@ -176,9 +176,17 @@ export function echoChoose(level: LevelDef, s: DuelState, brain: EchoBrain): Ech
 }
 
 /** Echo's strength for a player rating 0–100, so duels stay close. */
-export function echoSkillFor(rating: number, setting: 'adaptive' | 'easy' | 'hard') {
+export function echoSkillFor(
+  rating: number,
+  setting: 'adaptive' | 'easy' | 'hard',
+  tier: 'beginner' | 'intermediate' | 'pro' = 'beginner',
+) {
   if (setting === 'easy') return 0.3;
   if (setting === 'hard') return 1;
   // Adaptive Echo starts as a real threat and is near-perfect against strong players.
-  return Math.max(0.45, Math.min(0.98, 0.45 + rating / 160));
+  const adaptive = Math.max(0.45, Math.min(0.98, 0.45 + rating / 160));
+  // The story difficulty sets a floor: sharp from the start on Intermediate, flawless on Pro.
+  if (tier === 'pro') return 1;
+  if (tier === 'intermediate') return Math.max(0.8, adaptive);
+  return adaptive;
 }

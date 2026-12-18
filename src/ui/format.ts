@@ -1,4 +1,5 @@
 import { starsFor } from '../game/profile';
+import type { Tier } from '../puzzle/tiers';
 import { DUEL_STEPS } from '../puzzle/duel';
 import type { Play, Result } from '../store/gameStore';
 
@@ -7,27 +8,27 @@ import type { Play, Result } from '../store/gameStore';
  * Star targets are read back from `starsFor` itself rather than copied, so they follow any rule change.
  */
 
-const probe = (par: number, hints: number, moves: number) =>
-  starsFor({ levelId: '', par, hints, moves, seconds: 0, undos: 0 });
+const probe = (par: number, hints: number, moves: number, tier: Tier = 'beginner') =>
+  starsFor({ levelId: '', par, hints, moves, seconds: 0, undos: 0 }, tier);
 
 /** Most moves that still earn `stars` with this many hints, or -1 if no move count can. */
-export function movesFor(par: number, hints: number, stars: number) {
+export function movesFor(par: number, hints: number, stars: number, tier: Tier = 'beginner') {
   let best = -1;
-  for (let m = 0; m <= par * 4 + 12; m++) if (probe(par, hints, m) >= stars) best = m;
+  for (let m = 0; m <= par * 4 + 12; m++) if (probe(par, hints, m, tier) >= stars) best = m;
   return best;
 }
 
 /** The best star tier still reachable right now, with its move limit. */
-export function liveTarget(par: number, hints: number, moves: number) {
+export function liveTarget(par: number, hints: number, moves: number, tier: Tier = 'beginner') {
   for (const stars of [3, 2] as const) {
-    const limit = movesFor(par, hints, stars);
+    const limit = movesFor(par, hints, stars, tier);
     if (limit >= 0 && moves <= limit) return { stars, limit };
   }
   return { stars: 1 as const, limit: -1 };
 }
 
 /** Stars a dream can still give after one hint, played at par. */
-export const hintCap = (par: number) => probe(par, 1, par);
+export const hintCap = (par: number, tier: Tier = 'beginner') => probe(par, 1, par, tier);
 
 /** Why a story result missed its third star, in a few words each. */
 export function missedReasons(r: Result) {

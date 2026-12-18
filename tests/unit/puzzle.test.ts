@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_LEVELS, DUELS, STORY } from '../../src/puzzle/levels';
+import { DUELS, STORY } from '../../src/puzzle/levels';
+import { PACKS } from '../../src/puzzle/tiers';
+
+/** Every story pack (Beginner, Intermediate, Pro) and both duel arenas. */
+const ALL_STORY = [...PACKS.beginner, ...PACKS.intermediate, ...PACKS.pro];
+const ALL_LEVELS = [...ALL_STORY, ...DUELS];
 import { getConfig, k3, pathTo, rotQ, walk } from '../../src/puzzle/rules';
 import { describe as say, neighbors, solve, stateKey } from '../../src/puzzle/solver';
 import { initialState, type GameState, type LevelDef } from '../../src/puzzle/types';
@@ -56,7 +61,7 @@ describe.each(ALL_LEVELS.map((l) => [l.id, l] as const))('level %s', (_, level) 
 });
 
 describe('story levels', () => {
-  it.each(STORY.map((l) => [l.id, l] as const))('%s is solvable', (_, level) => {
+  it.each(ALL_STORY.map((l) => [l.id, l] as const))('%s is solvable', (_, level) => {
     const plan = solve(level);
     expect(plan).not.toBeNull();
     const cfg0 = getConfig(level, initialState(level).mechs);
@@ -70,7 +75,7 @@ describe('story levels', () => {
   });
 
   it('a walk follows the solver plan to the door', () => {
-    for (const level of STORY) {
+    for (const level of ALL_STORY) {
       let s = initialState(level);
       for (const a of solve(level)!) {
         if (a.t === 'walk') s = walk(level, s, a.tile)!.state;

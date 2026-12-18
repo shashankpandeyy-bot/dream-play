@@ -1,5 +1,5 @@
 import { SaveManager } from './systems/SaveManager';
-import { STORY } from '../puzzle/levels';
+import { PACKS, isTier, tierOfLevel, type Tier } from '../puzzle/tiers';
 
 /*
  * The player's profile and Dream Sense, the adaptive director. Dream Sense is a 0–100 rating
@@ -32,6 +32,8 @@ export interface Profile {
   settings: Settings;
   missions: { day: string; progress: Record<string, number>; claimed: string[] };
   intro: boolean;
+  /** The story difficulty the player picked last. */
+  tier: Tier;
 }
 
 export const defaultProfile = (): Profile => ({
@@ -49,6 +51,7 @@ export const defaultProfile = (): Profile => ({
   settings: { sound: true, music: true, dots: true, echo: 'adaptive' },
   missions: { day: '', progress: {}, claimed: [] },
   intro: false,
+  tier: 'beginner',
 });
 
 const num = (v: unknown, d: number, lo = 0, hi = 1e9) =>
@@ -94,6 +97,7 @@ export function migrateProfile(input: unknown): Profile {
       claimed: Array.isArray(m.claimed) ? m.claimed.filter((x): x is string => typeof x === 'string') : [],
     },
     intro: o.intro === true,
+    tier: isTier(o.tier) ? o.tier : 'beginner',
   };
 }
 
@@ -111,18 +115,23 @@ export function rank(rating: number) {
 
 export const totalStars = (p: Profile) => Object.values(p.stars).reduce((a, b) => a + b, 0);
 
-/** A level unlocks when the one before it is solved. */
-export function isUnlocked(p: Profile, index: number) {
-  return index === 0 || (p.stars[STORY[index - 1].id] ?? 0) > 0;
+/** A level unlocks when the one before it in the same pack is solved. */
+export function isUnlocked(p: Profile, index: number, tier: Tier = p.tier) {
+  const pack = PACKS[tier];
+  return index === 0 || (p.stars[pack[index - 1].id] ?? 0) > 0;
 }
 
+/** Stars earned in one pack, out of `pack.length * 3`. */
+export const tierStars = (p: Profile, tier: Tier) => PACKS[tier].reduce((a, l) => a + (p.stars[l.id] ?? 0), 0);
+
 /** Dream Sense picks what to play next: the first unsolved level, else the weakest one. */
-export function recommendLevel(p: Profile): number {
-  const first = STORY.findIndex((l) => !(p.stars[l.id] > 0));
+export function recommendLevel(p: Profile, tier: Tier = p.tier): number {
+  const pack = PACKS[tier];
+  const first = pack.findIndex((l) => !(p.stars[l.id] > 0));
   if (first >= 0) return first;
   let best = 0;
-  STORY.forEach((l, i) => {
-    if ((p.stars[l.id] ?? 0) < (p.stars[STORY[best].id] ?? 0)) best = i;
+  pack.forEach((l, i) => {
+    if ((p.stars[l.id] ?? 0) < (p.stars[pack[best].id] ?? 0)) best = i;
   });
   return best;
 }
@@ -138,8 +147,23 @@ export interface LevelResult {
   undos: number;
 }
 
-/** Three stars means no hints and (almost) Echo's par: one spare move per six on long dreams. */
-export function starsFor(r: LevelResult) {
+/**
+ * Stars for a cleared dream. The tier comes from the level id unless given.
+ * - Beginner: 3 stars with no hints and par plus one spare move per six.
+ * - Intermediate: 3 stars only at par with no hints.
+ * - Pro: 3 stars only at par; 2 stars within 2 moves of par (Pro has no hints).
+ */
+export function starsFor(r: LevelResult, tier: Tier = tierOfLevel(r.levelId)) {
+  if (tier === 'pro') {
+    if (r.hints === 0 && r.moves <= r.par) return 3;
+    if (r.hints === 0 && r.moves <= r.par + 2) return 2;
+    return 1;
+  }
+  if (tier === 'intermediate') {
+    if (r.hints === 0 && r.moves <= r.par) return 3;
+    if (r.hints <= 1 && r.moves <= Math.ceil(r.par * 1.25) + 1) return 2;
+    return 1;
+  }
   if (r.hints === 0 && r.moves <= r.par + Math.floor(r.par / 6)) return 3;
   if (r.hints <= 1 && r.moves <= Math.ceil(r.par * 1.5) + 1) return 2;
   return 1;

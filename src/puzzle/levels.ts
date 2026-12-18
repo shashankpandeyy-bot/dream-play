@@ -7,13 +7,13 @@ import type { Axis, LevelDef, MechDef, PropDef, TileDef, V3, WorldId } from './t
  * tests/unit/difficulty.test.ts (par floors per world, solver effort, no soft-locks).
  */
 
-const id = (x: number, y: number, z: number) => `${x},${y},${z}`;
-const B = (x: number, y: number, z: number, o: Partial<TileDef> = {}): TileDef => ({
+export const id = (x: number, y: number, z: number) => `${x},${y},${z}`;
+export const B = (x: number, y: number, z: number, o: Partial<TileDef> = {}): TileDef => ({
   id: id(x, y, z),
   at: [x, y, z],
   ...o,
 });
-const S = (x: number, y: number, z: number, dir: V3, o: Partial<TileDef> = {}): TileDef => ({
+export const S = (x: number, y: number, z: number, dir: V3, o: Partial<TileDef> = {}): TileDef => ({
   id: id(x, y, z),
   at: [x, y, z],
   kind: 'stair',
@@ -21,14 +21,14 @@ const S = (x: number, y: number, z: number, dir: V3, o: Partial<TileDef> = {}): 
   ...o,
 });
 /** Blocks from a to b along one axis, inclusive. */
-function line(a: V3, b: V3, o: Partial<TileDef> = {}): TileDef[] {
+export function line(a: V3, b: V3, o: Partial<TileDef> = {}): TileDef[] {
   const out: TileDef[] = [];
   const d = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1]), Math.sign(b[2] - a[2])];
   const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2]));
   for (let i = 0; i <= n; i++) out.push(B(a[0] + d[0] * i, a[1] + d[1] * i, a[2] + d[2] * i, o));
   return out;
 }
-const P = (kind: PropDef['kind'], at: [number, number, number], o: Partial<PropDef> = {}): PropDef => ({
+export const P = (kind: PropDef['kind'], at: [number, number, number], o: Partial<PropDef> = {}): PropDef => ({
   kind,
   at,
   ...o,
@@ -84,7 +84,7 @@ export const worldOf = (w: WorldId) => WORLDS.find((x) => x.id === w)!;
  */
 const swapXZ = (v: readonly number[]): [number, number, number] => [v[2], v[1], v[0]];
 const swapId = (s: string) => (/^-?\d+,-?\d+,-?\d+$/.test(s) ? swapXZ(s.split(',').map(Number)).join(',') : s);
-function mirrorXZ(l: LevelDef): LevelDef {
+export function mirrorXZ(l: LevelDef): LevelDef {
   return {
     ...l,
     tiles: l.tiles.map((t) => ({ ...t, id: swapId(t.id), at: swapXZ(t.at), ...(t.dir ? { dir: swapXZ(t.dir) } : {}) })),
