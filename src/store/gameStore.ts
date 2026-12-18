@@ -180,8 +180,9 @@ export const useGameStore = create<Store>((set, get) => {
       if (r.hints === 0) bumpMission(d, 'noHint');
     });
     const analysis: string[] = [];
-    if (r.moves <= r.par) analysis.push(`You matched Echo’s perfect ${r.par}-move solution.`);
-    else analysis.push(`Echo’s shortest solution takes ${r.par} moves; you used ${r.moves}.`);
+    if (r.moves <= r.par) analysis.push(`You matched par: the shortest route is ${r.par} moves.`);
+    else if (stars === 3) analysis.push(`Close to par: the shortest route is ${r.par} moves and you used ${r.moves}.`);
+    else analysis.push(`The shortest route takes ${r.par} moves; you used ${r.moves}.`);
     if (r.wasted > 0) analysis.push(`${r.wasted} move${r.wasted > 1 ? 's' : ''} took you further from the door.`);
     if (r.illusions > 0) analysis.push(`You walked ${r.illusions} impossible path${r.illusions > 1 ? 's' : ''}.`);
     if (r.hints > 0) analysis.push(`Lumi’s hints used: ${r.hints}.`);
@@ -197,6 +198,7 @@ export const useGameStore = create<Store>((set, get) => {
     window.setTimeout(() => {
       if (get().play?.story !== r) return;
       set({
+        paused: false,
         screen: 'result',
         result: {
           mode: 'story',
@@ -290,6 +292,7 @@ export const useGameStore = create<Store>((set, get) => {
     window.setTimeout(() => {
       if (get().play?.duel !== run) return;
       set({
+        paused: false,
         screen: 'result',
         result: {
           mode: p.mode,

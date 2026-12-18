@@ -51,7 +51,10 @@ In the Claude desktop app, preview with `preview_start` name `dream-play-dev` (p
   - Every `set` copies the `play` object.
   - Timers must check identity on `play.story` or `play.duel`, never on `play` itself.
 - **Per-frame flags go in `src/game/core/runtime.ts`.** Never call `setState` every frame.
-- **Share geometry and materials** through `src/scene/assets.ts`.
+- **Share geometry and materials** through `src/scene/assets.ts`. Anything a component creates itself (materials in `useMemo`, canvas textures) is disposed in an effect cleanup.
+- **The illusion needs flat, position-free shading.** No shadow maps, point lights or depth fog on the board; block shading depends only on each block's own orientation. Background particles sit behind or in front of the whole board, never between blocks.
+- **Gold means "tap me" in 3D, and nothing else.** Every gameplay signal (handles, hint, reach dots, plates, Echo) keeps a dark or light edge so it reads at 3:1 in every world (see `docs/ai/ui-audit.md`).
+- **Modals go through `src/ui/dialog.tsx`** (focus trap, inert background, Escape pops only the top layer). Screen-reader announcements go through the one `Announcer` live region.
 - **Paused means `frameloop='never'`.** The game also pauses when the tab is hidden.
 - **Storage can throw** (the artifact sandbox, private mode). Only `SaveManager` touches `localStorage`.
   - `saves` is created at the end of `profile.ts`, because migration reads `SKINS`.
@@ -61,10 +64,12 @@ In the Claude desktop app, preview with `preview_start` name `dream-play-dev` (p
 ## Folder map
 
 ```
-src/puzzle     rules, solver, duel + Echo, levels    src/scene   Stage (camera), Board, Dreamer, Props, assets
-src/game       profile + director, audio, core/     src/ui      Lobby, Map, DuelSetup, Wardrobe, Play HUD, Results
-src/store      gameStore (screens, play, actions)   src/app     App, GameShell, error handling
-tests/unit     Vitest                               tests/e2e   Playwright (desktop + phone)
+src/puzzle     rules, solver, duel + Echo, levels    src/scene   Stage (camera), Board, Dreamer, Props, assets,
+src/game       profile + director, audio, core/                 Atmosphere + look + backdrop (per-world light, sky),
+src/store      gameStore (screens, play, actions)               fxPool (pooled particles), motion (reduced motion)
+src/app        App, GameShell, error handling       src/ui      Lobby, Play (HUD, Results), dialog (modal focus),
+tests/unit     Vitest                                           Announcer (live region), format (star copy), art
+tests/e2e      Playwright (desktop + phone)         docs/ai     art brief, UI audit, before/after screenshots
 docs           design docs                          reference   v3 single-file build
 ```
 

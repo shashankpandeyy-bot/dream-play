@@ -33,7 +33,7 @@ Safety rules: a mechanism will not move if it would drop or crush a dreamer, or 
 
 ## Modes
 
-- **Story:** 12 levels in 3 worlds of 4. Stars: 3 for no hints and moves ≤ par+1; 2 for ≤1 hint and moves ≤ 2·par+2; otherwise 1. Clearing a level unlocks the next.
+- **Story:** 12 levels in 3 worlds of 4. Stars: 3 for no hints and moves ≤ par + ⌊par/6⌋ (one spare move per six on long dreams); 2 for ≤1 hint and moves ≤ ⌈1.5·par⌉+1; otherwise 1. Clearing a level unlocks the next.
 - **Duel vs Echo:** a shared board with two doors' worth of routes.
   - Each turn is a walk of ≤3 tiles, or one mechanism move.
   - A mechanism that just moved is locked for one turn.
@@ -43,9 +43,9 @@ Safety rules: a mechanism will not move if it would drop or crush a dreamer, or 
 ## AI at every step
 
 - **Solver:** finds par for every level, checks that each level is solvable in tests, and drives hints.
-- **Lumi (hint guide):** offers help after `18 + 0.45 × Dream Sense` seconds idle. She talks more while Dream Sense is under 55. Her report after each dream covers moves vs par, illusions found and hints used.
+- **Lumi (hint guide):** offers help after `25 + 0.5 × Dream Sense` seconds idle. She talks more while Dream Sense is under 45. Her report after each dream covers moves vs par, illusions found and hints used.
 - **Dream Sense (director):** a rating from 0 to 100, updated after every solve and duel. The weight of each update grows with level difficulty.
-- **Echo (rival):** 2-ply minimax on distance difference, with a tempo bonus. Noise and blunder rate scale with (1 − skill). Adaptive skill follows Dream Sense. Each move carries a one-line "thought" shown to the player.
+- **Echo (rival):** 2-ply minimax on distance difference, with a tempo bonus; at skill ≥ 0.85 it also checks its own follow-up (3 plies) when the board is small enough to stay instant. Noise and blunder rate scale with (1 − skill). Adaptive skill is `0.45 + Dream Sense / 160` (0.45–0.98); Sleepy is 0.3 and Lucid is 1. Each move carries a one-line "thought" shown to the player.
 
 ## Progression and retention
 

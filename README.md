@@ -12,7 +12,7 @@ An isometric puzzle and illusion game for phone and desktop, built with React, T
 - **AI at every step:**
   - **Lumi** solves the dream alongside you. A hint names the next step and says how many dream states she searched.
   - **Dream Sense** (0–100) rates how you solve, against Echo's par, hints and time. It sets how soon Lumi offers help and how hard Echo plays.
-  - **Echo** looks two moves ahead. Its strength adapts to your Dream Sense, or you can pick Sleepy or Lucid.
+  - **Echo** looks two moves ahead, three at full strength. Its strength adapts to your Dream Sense, or you can pick Sleepy or Lucid.
   - After every dream, Lumi writes a short report.
 - **Lobby in the style of mobile action games:** XP level, stars and shards in the top bar, Dream Sense and daily missions down the side, mode cards, a big PLAY button, a Dream Map, a Wardrobe of cloak colours and How to play.
 

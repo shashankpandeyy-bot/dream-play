@@ -138,9 +138,10 @@ export interface LevelResult {
   undos: number;
 }
 
+/** Three stars means no hints and (almost) Echo's par: one spare move per six on long dreams. */
 export function starsFor(r: LevelResult) {
-  if (r.hints === 0 && r.moves <= r.par + 1) return 3;
-  if (r.hints <= 1 && r.moves <= r.par * 2 + 2) return 2;
+  if (r.hints === 0 && r.moves <= r.par + Math.floor(r.par / 6)) return 3;
+  if (r.hints <= 1 && r.moves <= Math.ceil(r.par * 1.5) + 1) return 2;
   return 1;
 }
 
@@ -167,9 +168,9 @@ export function rateDuel(rating: number, outcome: 'won' | 'lost' | 'drawn', echo
 }
 
 /** Seconds of no progress before Lumi offers a hint. Stronger players get more room. */
-export const hintDelay = (rating: number) => Math.round(18 + rating * 0.45);
+export const hintDelay = (rating: number) => Math.round(25 + rating * 0.5);
 /** Gentle players hear more coaching. */
-export const chatty = (rating: number) => rating < 55;
+export const chatty = (rating: number) => rating < 45;
 
 /* ------------------------------------------------------------------ daily missions */
 
