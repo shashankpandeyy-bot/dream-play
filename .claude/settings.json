@@ -1,0 +1,17 @@
+{
+  "extraKnownMarketplaces": {
+    "xyloforge-game-skills": {
+      "source": { "source": "github", "repo": "Xyloforge/claude-game-skills" }
+    },
+    "awesome-gamedev-agent-skills": {
+      "source": { "source": "github", "repo": "gamedev-skills/awesome-gamedev-agent-skills" }
+    }
+  },
+  "enabledPlugins": {
+    "game-skills@xyloforge-game-skills": true,
+    "router@awesome-gamedev-agent-skills": true,
+    "web-engines@awesome-gamedev-agent-skills": true,
+    "disciplines@awesome-gamedev-agent-skills": true,
+    "genres@awesome-gamedev-agent-skills": true
+  }
+}

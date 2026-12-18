@@ -1,0 +1,311 @@
+/* Dream Play UI tokens (carried over from the v3 build; see docs/04-art-direction.md). */
+:root {
+  --night: #130d33;
+  --night-2: #1f1650;
+  --gold: #ffc93c;
+  --gold-d: #c9860f;
+  --pink: #ff5c8a;
+  --cyan: #4fe3ff;
+  --green: #5ee08a;
+  --green-d: #2a9a52;
+  --cream: #fff4e0;
+  --ink: #1a1040;
+  --mute: #b8acf0;
+  --display: 'Baloo 2', system-ui, sans-serif;
+  --body: 'Nunito', system-ui, sans-serif;
+  --st: env(safe-area-inset-top, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--cream);
+  font: 700 16px/1.35 var(--body);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.game-canvas {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  padding: calc(16px + var(--st)) calc(16px + var(--sr)) calc(18px + var(--sb)) calc(16px + var(--sl));
+  overflow: auto;
+}
+
+.overlay.dim {
+  background: rgba(10, 6, 30, 0.7);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Buttons: chunky, with a pressed state, sized for thumbs (min 48px). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 14px 26px 12px;
+  border-radius: 18px;
+  font: 800 19px/1 var(--display);
+  color: var(--ink);
+  white-space: nowrap;
+  background: linear-gradient(180deg, #ffe27a, var(--gold) 55%);
+  box-shadow:
+    0 6px 0 var(--gold-d),
+    0 12px 24px rgba(0, 0, 0, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+.btn:active {
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 var(--gold-d),
+    0 6px 12px rgba(0, 0, 0, 0.3);
+}
+.btn.big {
+  width: min(100%, 360px);
+  min-height: 64px;
+  font-size: 26px;
+}
+.btn.green {
+  background: linear-gradient(180deg, #8ff5b0, var(--green) 55%);
+  box-shadow:
+    0 6px 0 var(--green-d),
+    0 12px 24px rgba(0, 0, 0, 0.35);
+}
+.btn.dark {
+  color: var(--cream);
+  background: linear-gradient(180deg, #3a2d8f, #241a63);
+  box-shadow:
+    0 6px 0 #140d40,
+    0 12px 24px rgba(0, 0, 0, 0.35);
+}
+
+.icon-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 6, 34, 0.62);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+}
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--cream);
+}
+
+/* Main menu */
+.menu {
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+.menu-hero {
+  margin-top: auto;
+}
+.logo {
+  margin: 0;
+  font: 800 clamp(56px, 16vw, 96px) / 0.86 var(--display);
+  background: linear-gradient(180deg, #fff 20%, #bfefff 55%, #7fb4ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 #2b1f78) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+}
+.logo b {
+  display: block;
+  font-size: 0.72em;
+  background: linear-gradient(180deg, #ffe27a, #ff9a3c);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.tagline {
+  max-width: 30ch;
+  margin: 10px auto 0;
+  color: #e6dcff;
+  font-weight: 800;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.menu-actions {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.foot {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--mute);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+/* HUD */
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  padding: calc(10px + var(--st)) calc(12px + var(--sr)) 0 calc(12px + var(--sl));
+}
+.hud-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hud-top > * {
+  pointer-events: auto;
+}
+.hud-level {
+  flex: 1;
+  min-width: 0;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.hud-level b {
+  font: 800 15px/1 var(--display);
+}
+.hud-progress {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: 6px;
+  background: rgba(10, 6, 34, 0.5);
+  overflow: hidden;
+}
+.hud-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--pink), var(--gold));
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.hud-chip {
+  font: 800 12px/1 var(--display);
+  padding: 8px 10px;
+  border-radius: 99px;
+  background: rgba(10, 6, 34, 0.62);
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+/* Sheets (pause and, later, results) */
+.sheet {
+  margin: auto;
+  width: 100%;
+  max-width: 400px;
+  border-radius: 30px;
+  padding: 22px 18px 20px;
+  text-align: center;
+  background: linear-gradient(180deg, #4031a0, #261b6c 60%, #1d1556);
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 14px 0 #120b3a,
+    0 30px 60px rgba(0, 0, 0, 0.5);
+}
+.sheet h2 {
+  margin: 0;
+  font: 800 34px/1.05 var(--display);
+}
+.muted {
+  color: var(--mute);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+/* Error card */
+.error-card {
+  position: fixed;
+  z-index: 100;
+  left: 50%;
+  bottom: calc(16px + var(--sb));
+  transform: translateX(-50%);
+  width: min(92vw, 520px);
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #2a0b1c;
+  border: 2px solid var(--pink);
+  color: var(--cream);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.error-card code {
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #ffb3c8;
+}
+.error-card small {
+  color: var(--mute);
+}
+.error-close {
+  position: absolute;
+  inset: 0;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .logo {
+    font-size: 48px;
+  }
+  .logo b {
+    display: inline;
+    margin-left: 8px;
+  }
+  .tagline {
+    display: none;
+  }
+  .btn.big {
+    min-height: 48px;
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
