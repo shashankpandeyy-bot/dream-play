@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Dream Play – Component Map</title>
+<style>
+  @page { size: 297mm 210mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1123px; height: 794px; overflow: hidden; position: relative;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1e293b; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { position: absolute; inset: 0; padding: 20px 24px 16px; display: flex; flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; height: 52px; }
+  h1 { margin: 0; font-size: 21px; letter-spacing: -0.2px; color: #0b2230; }
+  h1 span { color: #e8742a; }
+  .sub { margin: 4px 0 0; font-size: 10.5px; color: #475569; max-width: 560px; line-height: 1.35; }
+  .legend { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 14px; font-size: 9px; color: #334155; }
+  .legend i { display: inline-block; width: 18px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+  .legend .ln { width: 22px; height: 0; border-top: 1.6px solid #334155; border-radius: 0; vertical-align: 3px; }
+  .legend .ln.dash { border-top: 1.6px dashed #94a3b8; }
+
+  .grid {
+    margin-top: 10px; display: grid;
+    grid-template-columns: 150px repeat(6, 1fr);
+    grid-template-rows: 38px repeat(10, 50px);
+    column-gap: 26px; row-gap: 7px; position: relative;
+  }
+  .grid > .stagehead { margin-bottom: 7px; }
+  .stagehead {
+    background: #0b2230; color: #fff; border-radius: 5px; padding: 5px 8px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .stagehead b { font-size: 11px; letter-spacing: 0.3px; }
+  .stagehead b em { font-style: normal; color: #ffcf3a; margin-right: 4px; }
+  .stagehead small { font-size: 8.3px; color: #a9cbd3; margin-top: 1px; }
+  .corner { display: flex; align-items: flex-end; font-size: 8.5px; color: #64748b; padding: 0 0 4px 2px; }
+
+  .actor {
+    background: #f1f5f9; border-radius: 5px; padding: 5px 8px; border-left: 3px solid #0b2230;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .actor b { font-size: 10.6px; color: #0b2230; }
+  .actor small { font-size: 8.2px; color: #475569; line-height: 1.25; margin-top: 1px; }
+  .rowband { grid-column: 2 / 8; border-top: 1px dashed #e2e8f0; align-self: center; height: 0; z-index: 0; }
+
+  .box {
+    position: relative; z-index: 2; border-radius: 5px; padding: 4px 7px; font-size: 8.7px; line-height: 1.22;
+    display: flex; align-items: center; border: 1.3px solid; background: #fff;
+  }
+  .trigger { background: #fff6dc; border-color: #d9a400; }
+  .input { background: #eaf2ff; border-color: #4a7bd0; }
+  .context { background: #e7f7f4; border-color: #1f9c8f; border-style: dashed; }
+  .processing { background: #eef1f5; border-color: #64748b; }
+  .ai { background: #f2ebff; border-color: #7c4dcc; }
+  .output { background: #fff0e5; border-color: #e8742a; }
+  .gate { background: #fff0f3; border: 2.4px solid #d6336c; }
+  .gate .tag {
+    position: absolute; top: -8px; right: 6px; background: #d6336c; color: #fff; font-size: 7.2px; font-weight: 700;
+    letter-spacing: 0.4px; padding: 1.5px 5px; border-radius: 3px;
+  }
+  .box .k { font-weight: 700; }
+
+  svg.flow { position: absolute; left: 0; top: 0; width: 1123px; height: 794px; z-index: 1; pointer-events: none; overflow: visible; }
+  .lbl { font-size: 7.6px; fill: #334155; font-weight: 600; }
+
+  footer { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px; border-top: 1px solid #e2e8f0; padding-top: 7px; }
+  footer div { font-size: 8.3px; line-height: 1.35; color: #334155; }
+  footer b { display: block; font-size: 8.8px; color: #0b2230; margin-bottom: 1px; }
+  footer .g b { color: #d6336c; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>Dream Play <span>·</span> Component Map</h1>
+      <p class="sub">How one move travels from the trigger to what the player sees. Rows are the actors, columns are the stages, and the arrows trace the flow from a tap (or Echo’s turn) to the board, the hint and the saved profile.</p>
+    </div>
+    <div class="legend">
+      <span><i style="background:#fff6dc;border:1.3px solid #d9a400"></i>Trigger</span>
+      <span><i style="background:#e7f7f4;border:1.3px dashed #1f9c8f"></i>Context source</span>
+      <span><i style="background:#f2ebff;border:1.3px solid #7c4dcc"></i>AI (creates output)</span>
+      <span><i style="background:#eaf2ff;border:1.3px solid #4a7bd0"></i>Input</span>
+      <span><i style="background:#eef1f5;border:1.3px solid #64748b"></i>Processing (checks)</span>
+      <span><i style="background:#fff0e5;border:1.3px solid #e8742a"></i>Output</span>
+      <span><i class="ln"></i>Flow</span>
+      <span><i class="ln dash"></i>Loop to next move</span>
+      <span><i style="background:#fff0f3;border:2.2px solid #d6336c"></i>Human review gate</span>
+    </div>
+  </header>
+
+  <div class="grid" id="grid">
+    <div class="corner">Actor ↓ · Stage →</div>
+    <div class="stagehead"><b><em>1</em>TRIGGER</b><small>What starts the work</small></div>
+    <div class="stagehead"><b><em>2</em>INPUT</b><small>What the system receives</small></div>
+    <div class="stagehead"><b><em>3</em>CONTEXT</b><small>Extra information given</small></div>
+    <div class="stagehead"><b><em>4</em>PROCESSING</b><small>Checks and filters</small></div>
+    <div class="stagehead"><b><em>5</em>AI</b><small>Creates the output</small></div>
+    <div class="stagehead"><b><em>6</em>OUTPUT</b><small>What the player gets</small></div>
+
+    <!-- row 1: Player -->
+    <div class="actor" style="grid-row:2"><b>Player</b><small>Human. Plays and decides every move for Mira</small></div>
+    <div class="box trigger" id="T1" style="grid-row:2;grid-column:2"><span>Taps a tile, a golden handle, or the <span class="k">Hint</span> button</span></div>
+    <div class="box gate" id="G" style="grid-row:2;grid-column:7"><span class="tag">HUMAN REVIEW GATE</span><span>Checks Lumi’s hint or Echo’s move, then chooses the next tap</span></div>
+
+    <!-- row 2: Game UI -->
+    <div class="actor" style="grid-row:3"><b>Game UI</b><small>React screens + three.js board</small></div>
+    <div class="box input" id="I1" style="grid-row:3;grid-column:3">Turns the tap into an action: walk, turn a mechanism, or ask for a hint</div>
+    <div class="box output" id="O1" style="grid-row:3;grid-column:7">Board animates; bubble shows the hint or Echo’s thought; results screen</div>
+
+    <!-- row 3: Game store -->
+    <div class="actor" style="grid-row:4"><b>Game store</b><small>Orchestrator: turns, timers, screens</small></div>
+    <div class="box trigger" id="T2" style="grid-row:4;grid-column:2">Automatic: Echo’s turn starts in a duel</div>
+    <div class="box input" id="I2" style="grid-row:4;grid-column:3">Bundles the action with positions and mechanism settings</div>
+    <div class="box context" id="C3" style="grid-row:4;grid-column:4">Duel state: whose turn, locked mechanism, turns left</div>
+
+    <!-- row 4: Level data -->
+    <div class="actor" style="grid-row:5"><b>Level data</b><small>12 story dreams + 2 duel arenas</small></div>
+    <div class="box context" id="C1" style="grid-row:5;grid-column:4">Level map: tiles, mechanisms, plates, door, Echo’s par</div>
+
+    <!-- row 5: Player profile -->
+    <div class="actor" style="grid-row:6"><b>Player profile</b><small>Save manager, stored in the browser</small></div>
+    <div class="box context" id="C2" style="grid-row:6;grid-column:4">History: Dream Sense, stars, hints used, duel record</div>
+    <div class="box output" id="O2" style="grid-row:6;grid-column:7">Saves stars, XP, shards and the new Dream Sense</div>
+
+    <!-- row 6: Rules engine -->
+    <div class="actor" style="grid-row:7"><b>Rules engine</b><small>Checks and applies every move</small></div>
+    <div class="box processing" id="P1" style="grid-row:7;grid-column:5">Applies the illusion rule; rejects unreachable, unsafe or locked moves</div>
+
+    <!-- row 7: Solver -->
+    <div class="actor" style="grid-row:8"><b>Solver</b><small>Breadth-first search of the puzzle</small></div>
+    <div class="box processing" id="P2" style="grid-row:8;grid-column:5">Searches all dream states for the shortest plan to the door</div>
+
+    <!-- row 8: Echo -->
+    <div class="actor" style="grid-row:9"><b>Echo</b><small>AI rival in duels</small></div>
+    <div class="box ai" id="A2" style="grid-row:9;grid-column:6">Picks its move by looking 2 moves ahead; adds a one-line “thought”</div>
+
+    <!-- row 9: Dream Sense -->
+    <div class="actor" style="grid-row:10"><b>Dream Sense</b><small>Difficulty director</small></div>
+    <div class="box ai" id="A3" style="grid-row:10;grid-column:6">Re-rates the player 0–100; sets the hint delay and Echo’s strength</div>
+
+    <!-- row 10: Lumi -->
+    <div class="actor" style="grid-row:11"><b>Lumi</b><small>Hint guide and coach</small></div>
+    <div class="box ai" id="A1" style="grid-row:11;grid-column:6">Words the plan’s next step as a hint; nudges when idle; writes the dream report</div>
+  </div>
+
+  <footer>
+    <div><b>Context sources</b>Dashed boxes are what the checks and the AI are given besides the tap: the level map, the player’s history and the duel state.</div>
+    <div><b>Processing vs AI</b>The rules engine and solver only check and search. Lumi, Echo and Dream Sense create what the player sees. All of it is game AI that runs in the browser: no language model, and no player data leaves the device.</div>
+    <div class="g"><b>Review gate in play</b>Lumi only advises. Her hint never moves Mira; the player reads it and decides. Echo’s moves are the opponent’s and are not reviewed.</div>
+    <div class="g"><b>Review gate before release</b>Before the game is updated, the owner checks the 57 automated tests (including a solver check that every level can be finished) and plays the build on desktop and phone.</div>
+  </footer>
+</div>
+
+<svg class="flow" id="flow" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L8,4 L0,8 z" fill="#334155" />
+    </marker>
+    <marker id="ahl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L8,4 L0,8 z" fill="#94a3b8" />
+    </marker>
+  </defs>
+</svg>
+
+<script>
+  // Draw the flow arrows from the laid-out boxes. Elbows run in the gaps between columns.
+  const svg = document.getElementById('flow');
+  const NS = 'http://www.w3.org/2000/svg';
+  const R = (id) => document.getElementById(id).getBoundingClientRect();
+  const colGap = 26;
+  const chan = (r, off = 0) => r.right + colGap / 2 + off; // the gap right of a box's column
+
+  function path(pts, opts = {}) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '));
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', opts.dash ? '#94a3b8' : '#334155');
+    p.setAttribute('stroke-width', '1.3');
+    p.setAttribute('stroke-linejoin', 'round');
+    if (opts.dash) p.setAttribute('stroke-dasharray', '4 3');
+    if (!opts.noHead) p.setAttribute('marker-end', opts.dash ? 'url(#ahl)' : 'url(#ah)');
+    svg.appendChild(p);
+  }
+  function label(text, x, y, anchor = 'middle') {
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('class', 'lbl'); t.setAttribute('text-anchor', anchor);
+    t.textContent = text;
+    svg.appendChild(t);
+    const b = t.getBBox();
+    const bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('x', b.x - 2); bg.setAttribute('y', b.y - 0.5); bg.setAttribute('width', b.width + 4); bg.setAttribute('height', b.height + 1);
+    bg.setAttribute('fill', '#fff'); bg.setAttribute('rx', 2);
+    svg.insertBefore(bg, t);
+  }
+  const cy = (r) => r.top + r.height / 2;
+  const cx = (r) => r.left + r.width / 2;
+
+  // Elbow: right out of src, along the gap after src's column, then right into tgt.
+  function elbow(a, b, o = {}) {
+    const s = R(a), t = R(b);
+    const x = chan(s, o.off || 0);
+    const y1 = cy(s) + (o.dy1 || 0), y2 = cy(t) + (o.dy2 || 0);
+    path([[s.right, y1], [x, y1], [x, y2], [t.left, y2]], o);
+    return { x, y1, y2, s, t };
+  }
+  function down(a, b, o = {}) {
+    const s = R(a), t = R(b), x = cx(s) + (o.dx || 0);
+    path([[x, s.bottom], [x, t.top]], o);
+  }
+  function up(a, b, o = {}) {
+    const s = R(a), t = R(b), x = cx(s) + (o.dx || 0);
+    path([[x, s.top], [x, t.bottom]], o);
+  }
+  function straight(a, b) {
+    const s = R(a), t = R(b);
+    path([[s.right, cy(s)], [t.left, cy(t)]]);
+  }
+
+  // Trigger → Input
+  elbow('T1', 'I1');
+  down('I1', 'I2');
+  straight('T2', 'I2');
+  // Input → Processing, with context feeding the checks
+  const e4 = elbow('I2', 'P1', { dy2: -8 });
+  label('action + state', (e4.x + e4.t.left) / 2, e4.y2 - 3);
+  elbow('C3', 'P1', { off: 3, dy2: 9 });
+  elbow('C1', 'P1', { off: 3, dy2: 9 });
+  // Processing → solver → AI
+  down('P1', 'P2');
+  elbow('P2', 'A2', { off: -4 });
+  elbow('P2', 'A1', { off: -4 });
+  const e10 = elbow('C2', 'A3', { off: -8 });
+  label('player history', (R('P2').left + R('P2').right) / 2, e10.y2 - 3);
+  up('A3', 'A2', { dx: -20 });
+  down('A3', 'A1', { dx: -20 });
+  // A plain move needs no AI: straight to the board
+  const e16 = elbow('P1', 'O1', { off: -6, dy2: -10 });
+  label('plain move: no AI needed', (R('A2').left + R('A2').right) / 2, e16.y2 - 3);
+  // AI → Output
+  elbow('A2', 'O1', { dy2: 8 });
+  elbow('A1', 'O1', { dy2: 8 });
+  elbow('A3', 'O2', { off: 7 });
+  // Output → human review → next move
+  up('O1', 'G');
+  const g = R('G'), t1 = R('T1');
+  const yTop = g.top - 9;
+  path([[cx(g) - 30, g.top], [cx(g) - 30, yTop], [cx(t1), yTop], [cx(t1), t1.top]], { dash: true });
+  label('next move', (cx(t1) + cx(g)) / 2, yTop + 10);
+
+  // Layout check for the PDF build: any box whose text overflows, and whether the page fits.
+  window.__layout = {
+    overflow: [...document.querySelectorAll('.box, .actor, footer div')]
+      .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)
+      .map((e) => e.id || e.textContent.slice(0, 30)),
+    pageBottom: document.querySelector('footer').getBoundingClientRect().bottom,
+  };
+</script>
+</body>
+</html>
