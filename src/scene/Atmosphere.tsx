@@ -19,7 +19,6 @@ import {
   SRGBColorSpace,
   type OrthographicCamera,
 } from 'three';
-import type { QualityTier } from '../game/systems/PerformanceManager';
 import { setStudioEnv } from './assets';
 import { paintBackdrop } from './backdrop';
 import { FILL_DIR, KEY_DIR, LOOKS, RIM_DIR, VIEW_D, type LookId } from './look';
@@ -242,7 +241,7 @@ void main() {
 `;
 
 /** Ambient motes, dust or fireflies: one draw call, at most 150 points. */
-function Motes({ look, count }: { look: LookId; count: number }) {
+function Motes({ look, count, front: allowFront }: { look: LookId; count: number; front: boolean }) {
   const L = LOOKS[look];
   const reduced = useReducedMotion();
   const size = useThree((s) => s.size);
@@ -254,7 +253,7 @@ function Motes({ look, count }: { look: LookId; count: number }) {
     const seed = new Float32Array(n * 4);
     // Deterministic spread (golden-ratio sequence), so the field looks even, not clumped.
     for (let i = 0; i < n; i++) {
-      const front = (i * 0.618034) % 1 > 0.74;
+      const front = allowFront && (i * 0.618034) % 1 > 0.74;
       pos[i * 3 + 2] = front ? 30 : -70;
       seed[i * 4] = (i * 0.754877) % 1;
       seed[i * 4 + 1] = (i * 0.56984) % 1;
@@ -283,7 +282,7 @@ function Motes({ look, count }: { look: LookId; count: number }) {
     p.frustumCulled = false;
     p.renderOrder = -5;
     return p;
-  }, [n]);
+  }, [n, allowFront]);
   useEffect(() => {
     const u = (points.material as ShaderMaterial).uniforms;
     u.uKind.value = L.motes === 'motes' ? 0 : L.motes === 'dust' ? 1 : 2;
@@ -311,14 +310,12 @@ function Motes({ look, count }: { look: LookId; count: number }) {
 
 /* ------------------------------------------------------------------ atmosphere */
 
-const MOTE_COUNT: Record<QualityTier, number> = { low: 45, medium: 95, high: 145 };
-
 /** Everything behind (and a few motes in front of) the board, pinned to the screen. */
-export function Atmosphere({ look, tier }: { look: LookId; tier: QualityTier }) {
+export function Atmosphere({ look, motes, front }: { look: LookId; motes: number; front: boolean }) {
   return (
     <ScreenLayer>
       <Backdrop look={look} />
-      <Motes look={look} count={MOTE_COUNT[tier]} />
+      <Motes look={look} count={motes} front={front} />
     </ScreenLayer>
   );
 }

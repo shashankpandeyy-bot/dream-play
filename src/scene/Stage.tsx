@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerformanceMonitor } from '@react-three/drei';
 import { ACESFilmicToneMapping, Group, OrthographicCamera, SRGBColorSpace, Vector3 } from 'three';
-import { QUALITY, stepTier } from '../game/systems/PerformanceManager';
+import { QUALITY, TierGovernor, stepTier, wantsAntialias, type QualityTier } from '../game/systems/PerformanceManager';
 import { runtime } from '../game/core/runtime';
 import { useGameStore } from '../store/gameStore';
 import { ECHO_SKIN, SKINS } from '../game/profile';
@@ -10,12 +9,13 @@ import { getConfig, lensSize } from '../puzzle/rules';
 import type { LevelDef } from '../puzzle/types';
 import { Board } from './Board';
 import { Dreamer, Wisp } from './Dreamer';
-import { boxGeo, stairGeo, worldMats } from './assets';
+import { boxGeo, doorMat, fxMats, glowMat, goldMat, lockedMat, stairGeo, worldMats } from './assets';
 import { Bush, Prop, rockGeo } from './Props';
 import { Atmosphere, StudioEnv, WorldLights } from './Atmosphere';
 import { SCREEN_U as U, SCREEN_V as V, VIEW_D as D, type LookId } from './look';
 import { motionPrefs, newDreamerFx } from './motion';
 import { MeshLambertMaterial } from 'three';
+import type { Material } from 'three';
 
 export interface Bounds {
   u0: number;
@@ -96,6 +96,124 @@ function IsoCamera({ bounds, pad, maxZoom = 150 }: { bounds: Bounds; pad: Pad; m
     camera.updateProjectionMatrix();
   });
   return null;
+}
+
+/* ------------------------------------------------------------------ frame pacing, tier governor, warm-up */
+
+/** True while the loop renders at full rate; the governor only learns from such frames. */
+const pacing = { full: true };
+
+/**
+ * On the low and medium tiers the canvas runs in `demand` mode and this driver asks for frames:
+ * every refresh while anything moves (walk, mechanism, a store change, a resize, the tail after
+ * them), and only `idleFps` per second when the board merely breathes. That halves the work of a
+ * still board without touching any gameplay animation.
+ */
+function FrameDriver({ idleFps }: { idleFps: number }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    let id = 0;
+    let last = 0;
+    let boostUntil = 0;
+    const boost = (ms: number) => (boostUntil = Math.max(boostUntil, performance.now() + ms));
+    boost(1500);
+    const interval = 1000 / idleFps;
+    const tick = (t: number) => {
+      id = requestAnimationFrame(tick);
+      if (runtime.animating) boost(700);
+      const full = t < boostUntil;
+      pacing.full = full;
+      if (full || t - last >= interval - 5) {
+        last = t;
+        invalidate();
+      }
+    };
+    id = requestAnimationFrame(tick);
+    const unsub = useGameStore.subscribe(() => boost(900));
+    const onResize = () => boost(900);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('pointerdown', onResize, { passive: true });
+    return () => {
+      cancelAnimationFrame(id);
+      unsub();
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerdown', onResize);
+      pacing.full = true;
+    };
+  }, [invalidate, idleFps]);
+  return null;
+}
+
+/** Steps the quality tier down fast and up slowly from measured frame times. A manual choice wins. */
+function TierWatch({ resetKey }: { resetKey: string }) {
+  const gov = useMemo(() => new TierGovernor(), []);
+  const auto = useRef<QualityTier>(useGameStore.getState().quality);
+  const manual = useRef(false);
+  useEffect(() => gov.reset(2), [gov, resetKey]);
+  useFrame((_, dt) => {
+    if (manual.current) return;
+    const st = useGameStore.getState();
+    if (st.quality !== auto.current) {
+      manual.current = true; // the player picked a tier in Settings: stop auto-adjusting
+      return;
+    }
+    if (!pacing.full || document.hidden) {
+      gov.reset(0.5);
+      return;
+    }
+    const move = gov.update(dt, st.quality);
+    if (move) {
+      auto.current = stepTier(st.quality, move);
+      if (auto.current !== st.quality) st.setQuality(auto.current);
+    }
+  });
+  return null;
+}
+
+/**
+ * Compiles the board's shader programs once, a moment after the lobby appears, so the first level
+ * doesn't hitch. The materials sit in a hidden group inside the real scene (same lights, same
+ * program keys), compiled with `compileAsync` (non-blocking where the browser can), then hidden.
+ */
+function ProgramWarmup() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const group = useRef<Group>(null);
+  const items = useMemo(() => {
+    const mats: Material[] = [goldMat, lockedMat, doorMat, fxMats.shadow, fxMats.portal];
+    for (const w of ['palace', 'toys', 'ruins'] as const) {
+      const m = worldMats(w);
+      mats.push(m.block, m.solid, m.dark, m.pillar, m.stair, m.goal, m.plate, m.dot, m.ring, m.hintRing, ...m.mech);
+    }
+    return mats;
+  }, []);
+  useEffect(() => {
+    const g = group.current;
+    if (!g) return;
+    let dead = false;
+    const timer = window.setTimeout(() => {
+      g.visible = true;
+      gl.compileAsync(scene, camera)
+        .catch(() => undefined)
+        .finally(() => {
+          if (!dead) g.visible = false;
+        });
+    }, 700);
+    return () => {
+      dead = true;
+      clearTimeout(timer);
+      g.visible = false;
+    };
+  }, [gl, scene, camera]);
+  return (
+    <group ref={group} visible={false}>
+      {items.map((m, i) => (
+        <mesh key={i} geometry={boxGeo} material={m} frustumCulled={false} />
+      ))}
+      <sprite material={glowMat('#ffd878', 0.45)} />
+    </group>
+  );
 }
 
 /* ------------------------------------------------------------------ lobby island */
@@ -187,8 +305,10 @@ export function Stage() {
   const screen = useGameStore((s) => s.screen);
   const paused = useGameStore((s) => s.paused);
   const play = useGameStore((s) => s.play);
-  const setQuality = useGameStore((s) => s.setQuality);
-  const [antialias] = useState(() => QUALITY[useGameStore.getState().quality].tier !== 'low');
+  // MSAA is fixed when the context is created: off on low tier and wherever the pixel ratio is 2 or more.
+  const [antialias] = useState(() =>
+    wantsAntialias(useGameStore.getState().quality, window.devicePixelRatio),
+  );
   const q = QUALITY[quality];
   const size = useWindowSize();
   const onBoard = (screen === 'play' || screen === 'result') && !!play;
@@ -213,26 +333,23 @@ export function Stage() {
       <Canvas
         orthographic
         dpr={[1, q.maxDpr]}
-        frameloop={paused ? 'never' : 'always'}
-        gl={{ antialias, alpha: true, powerPreference: 'high-performance' }}
+        frameloop={paused ? 'never' : q.idleFps ? 'demand' : 'always'}
+        gl={{ antialias, alpha: true, powerPreference: 'high-performance', stencil: false }}
         camera={{ position: [40, 40, 40], zoom: 50, near: 0.1, far: 400 }}
         onCreated={({ gl, scene }) => {
           gl.setClearColor(0x000000, 0);
           gl.toneMapping = ACESFilmicToneMapping;
           gl.outputColorSpace = SRGBColorSpace;
-          if (import.meta.env.DEV) Object.assign(window, { __dreamplay: { gl, scene, runtime, store: useGameStore } });
+          if (import.meta.env.DEV || import.meta.env.MODE === 'perf') Object.assign(window, { __dreamplay: { gl, scene, runtime, store: useGameStore } });
         }}
       >
-        <PerformanceMonitor
-          flipflops={3}
-          onDecline={() => setQuality(stepTier(useGameStore.getState().quality, 'down'))}
-          onIncline={() => setQuality(stepTier(useGameStore.getState().quality, 'up'))}
-          onFallback={() => setQuality('low')}
-        />
+        {q.idleFps > 0 && <FrameDriver idleFps={q.idleFps} />}
+        <TierWatch resetKey={`${screen}:${playLevel?.id ?? ''}:${paused}`} />
+        <ProgramWarmup />
         <IsoCamera bounds={onBoard ? bounds : LOBBY_BOUNDS} pad={pad} maxZoom={onBoard ? 72 : 120} />
         <StudioEnv />
         <WorldLights look={look} />
-        <Atmosphere look={look} tier={q.tier} />
+        <Atmosphere look={look} motes={q.motes} front={q.frontMotes} />
         {onBoard ? <Board key={play!.level.id + (play!.duel ? play!.mode : '')} /> : <LobbyIsland />}
       </Canvas>
     </div>

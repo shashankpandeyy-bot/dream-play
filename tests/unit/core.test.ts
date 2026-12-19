@@ -30,7 +30,10 @@ describe('EventBus', () => {
 
 describe('PerformanceManager', () => {
   it('starts phones conservatively', () => {
-    expect(initialTier({ isMobile: true, deviceMemory: 4, hardwareConcurrency: 8 })).toBe('low');
+    expect(initialTier({ isMobile: true, deviceMemory: 2, hardwareConcurrency: 8 })).toBe('low');
+    expect(initialTier({ isMobile: true, deviceMemory: 4, hardwareConcurrency: 2 })).toBe('low');
+    expect(initialTier({ isMobile: true, deviceMemory: 4, hardwareConcurrency: 8 })).toBe('medium');
+    expect(initialTier({ isMobile: true, hardwareConcurrency: 6 })).toBe('medium');
     expect(initialTier({ isMobile: true, deviceMemory: 8, hardwareConcurrency: 8 })).toBe('medium');
     expect(initialTier({ isMobile: false, deviceMemory: 16, hardwareConcurrency: 10 })).toBe('high');
   });
