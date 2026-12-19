@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultProfile, isUnlocked, migrateProfile, recommendLevel, starsFor, tierStars } from '../../src/game/profile';
 import { echoSkillFor } from '../../src/puzzle/duel';
 import { PACKS, TIERS, tierOfLevel } from '../../src/puzzle/tiers';
+import { levelBounds } from '../../src/scene/bounds';
 
 const result = (levelId: string, par: number, moves: number, hints = 0) => ({
   levelId,
@@ -61,6 +62,18 @@ describe('difficulty tiers', () => {
     delete old.tier;
     expect(migrateProfile(old).tier).toBe('beginner');
     expect(migrateProfile({ ...old, tier: 'legendary' }).tier).toBe('beginner');
+  });
+
+  it('frames every story board big enough to tap on a phone', () => {
+    // A 390×844 phone in portrait, minus the story HUD padding in Stage.tsx (top 150, bottom 310, sides 16).
+    const w = 390 - 32;
+    const h = 844 - 150 - 310;
+    for (const t of TIERS)
+      for (const l of PACKS[t.id]) {
+        const b = levelBounds(l);
+        const pxPerUnit = Math.min(w / (b.u1 - b.u0), h / (b.v1 - b.v0));
+        expect(pxPerUnit, l.id).toBeGreaterThanOrEqual(22);
+      }
   });
 
   it('makes Echo sharper on higher tiers', () => {
