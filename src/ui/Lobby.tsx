@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useGameStore, type Mode } from '../store/gameStore';
+import type { Profile } from '../game/profile';
 import {
   dailyMissions,
   ECHO_SKIN,
@@ -8,13 +9,15 @@ import {
   rank,
   recommendLevel,
   SKINS,
-  totalStars,
+  tierStars,
   xpForLevel,
   xpLevel,
   hintDelay,
 } from '../game/profile';
 import { echoSkillFor, DUEL_STEPS, DUEL_TURN_LIMIT } from '../puzzle/duel';
-import { DUELS, STORY, WORLDS, worldOf } from '../puzzle/levels';
+import { DUELS, WORLDS, worldOf } from '../puzzle/levels';
+import { PACKS, TIERS, tierInfo, type Tier } from '../puzzle/tiers';
+import { TierMeter, TierPicker, packMax } from './TierPicker';
 import { sfx, unlockAudio } from '../game/audio';
 import {
   Back,
@@ -46,7 +49,6 @@ const tap = () => {
 /** CSS custom properties typed loosely enough for inline styles. */
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-const MAX_STARS = STORY.length * 3;
 
 /* ------------------------------------------------------------------ top bar */
 
@@ -62,7 +64,8 @@ export function TopBar({ back }: { back?: () => void }) {
   const need = next - cur;
   const pct = Math.round((into / need) * 100);
   const skin = SKINS[p.skin] ?? SKINS.lilac;
-  const stars = totalStars(p);
+  const stars = tierStars(p, p.tier);
+  const maxStars = packMax(p.tier);
   return (
     <>
       <header className="topbar rise" style={vars({ '--i': 0 })}>
@@ -106,10 +109,13 @@ export function TopBar({ back }: { back?: () => void }) {
           </div>
         </div>
         <div className="wallet">
-          <span className="pill glass-solid framed no-brk" aria-label={`${stars} of ${MAX_STARS} stars`}>
+          <span
+            className="pill glass-solid framed no-brk"
+            aria-label={`${stars} of ${maxStars} ${tierInfo(p.tier).name} stars`}
+          >
             <Star size={20} />
             <b>{stars}</b>
-            <small>/{MAX_STARS}</small>
+            <small>/{maxStars}</small>
           </span>
           {screen === 'wardrobe' ? (
             <span className="pill glass-solid framed no-brk" aria-label={`${p.shards} dream shards`}>
@@ -151,12 +157,17 @@ export function TopBar({ back }: { back?: () => void }) {
 
 /* ------------------------------------------------------------------ lobby cards */
 
-const MODES: { id: Mode; title: string; sub: (r: number, next: number) => string; tag: string }[] = [
-  { id: 'story', title: 'Dream Story', sub: (_r, n) => `Dream ${n + 1} of ${STORY.length} · 3 worlds`, tag: 'Solo' },
+const MODES: { id: Mode; title: string; sub: (p: Profile, next: number) => string; tag: string }[] = [
+  {
+    id: 'story',
+    title: 'Dream Story',
+    sub: (p, n) => `Dream ${n + 1} of ${PACKS[p.tier].length} · 3 worlds`,
+    tag: 'Solo',
+  },
   {
     id: 'echo',
     title: 'Duel vs Echo',
-    sub: (r) => `AI rival · ${Math.round(echoSkillFor(r, 'adaptive') * 100)}% strength`,
+    sub: (p) => `AI rival · ${Math.round(echoSkillFor(p.rating, p.settings.echo, p.tier) * 100)}% strength`,
     tag: 'Vs AI',
   },
   { id: 'local', title: 'Friend Duel', sub: () => 'Two players, one device', tag: '2 players' },
@@ -282,7 +293,8 @@ function MissionsButton({ onOpen }: { onOpen: () => void }) {
 function DreamSense() {
   const p = useGameStore((s) => s.profile);
   const r = Math.round(p.rating);
-  const echo = Math.round(echoSkillFor(p.rating, p.settings.echo) * 100);
+  const echo = Math.round(echoSkillFor(p.rating, p.settings.echo, p.tier) * 100);
+  const noHints = tierInfo(p.tier).hints === 0;
   return (
     <section className="glass framed sense rise" style={vars({ '--i': 2 })}>
       <header className="card-head">
@@ -296,7 +308,7 @@ function DreamSense() {
         <div className="sense-info">
           <b className="sense-rank">{rank(p.rating)}</b>
           <span className="stat">
-            <Bulb size={16} /> Hints after {hintDelay(p.rating)}s
+            <Bulb size={16} /> {noHints ? 'No hints in Pro' : `Hints after ${hintDelay(p.rating)}s`}
           </span>
           <span className="stat">
             <Sparkle size={14} /> Echo plays at {echo}%
@@ -314,19 +326,22 @@ export function Lobby() {
   const mode = useGameStore((s) => s.mode);
   const setMode = useGameStore((s) => s.setMode);
   const setScreen = useGameStore((s) => s.setScreen);
-  const startStory = useGameStore((s) => s.startStory);
   const startDuel = useGameStore((s) => s.startDuel);
   const duelLevel = useGameStore((s) => s.duelLevel);
   const [help, setHelp] = useState(!p.intro);
   const [goals, setGoals] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const tier = tierInfo(p.tier);
+  const pack = PACKS[p.tier];
   const next = recommendLevel(p);
-  const nextLevel = STORY[next];
+  const nextLevel = pack[next];
   const nextWorld = worldOf(nextLevel.world);
   const nextStars = p.stars[nextLevel.id] ?? 0;
   const arena = DUELS.find((d) => d.id === duelLevel) ?? DUELS[0];
+  // Story always asks for a difficulty first; duels start straight away.
   const play = () => {
     tap();
-    if (mode === 'story') startStory(next);
+    if (mode === 'story') setPicker(true);
     else startDuel(mode, duelLevel);
   };
   return (
@@ -356,12 +371,23 @@ export function Lobby() {
             onClick={() => {
               tap();
               setMode(m.id);
+              if (m.id === 'story') setPicker(true);
             }}
           >
             <span className="mode-text">
               <span className="tag">{m.tag}</span>
               <b>{m.title}</b>
-              <small>{m.sub(p.rating, next)}</small>
+              <small>{m.sub(p, next)}</small>
+              {m.id === 'story' && (
+                <span className={`mode-tier tier-${p.tier}`}>
+                  <TierMeter tier={p.tier} size={0.7} />
+                  {tier.name}
+                  <span className="mt-stars">
+                    · {tierStars(p, p.tier)}/{packMax(p.tier)}
+                    <Star size={12} />
+                  </span>
+                </span>
+              )}
             </span>
             <span className="mode-art">{MODE_ART[m.id]()}</span>
           </button>
@@ -375,7 +401,7 @@ export function Lobby() {
           </span>
           <span className="ctx-text">
             <small>
-              Up next · Dream {next + 1} of {STORY.length}
+              Up next · {tier.name} {next + 1}/{pack.length}
             </small>
             <b>{nextLevel.name}</b>
             <span className="ctx-stars" aria-label={`${nextStars} of 3 stars`}>
@@ -445,10 +471,7 @@ export function Lobby() {
             <b>Play</b>
             <small>
               {mode === 'story' ? (
-                <>
-                  <span className="ps-long">{nextWorld.name} · </span>
-                  {nextLevel.name}
-                </>
+                `${tier.name} · ${nextLevel.name}`
               ) : mode === 'echo' ? (
                 `vs Echo · ${arena.name}`
               ) : (
@@ -463,6 +486,7 @@ export function Lobby() {
       </div>
 
       {help && <HowTo onClose={() => setHelp(false)} />}
+      {picker && <TierPicker onClose={() => setPicker(false)} />}
       {goals && (
         <Dialog label="Daily dreams" className="goals" onEscape={() => setGoals(false)} onBackdrop={() => setGoals(false)}>
           <h2>Daily dreams</h2>
@@ -543,30 +567,54 @@ export function MapScreen() {
   const p = useGameStore((s) => s.profile);
   const setScreen = useGameStore((s) => s.setScreen);
   const startStory = useGameStore((s) => s.startStory);
-  const rec = recommendLevel(p);
-  const total = totalStars(p);
+  const [tier, setTier] = useState<Tier>(p.tier);
+  const pack = PACKS[tier];
+  const rec = recommendLevel(p, tier);
+  const total = tierStars(p, tier);
+  const maxStars = packMax(tier);
   return (
-    <div className="screen map">
+    <div className={`screen map map-${tier}`}>
       <TopBar back={() => setScreen('lobby')} />
       <div className="map-scroll">
         <header className="screen-head rise" style={vars({ '--i': 1 })}>
           <h2>Dream map</h2>
-          <span className="head-meter">
+          <span className="head-meter" aria-label={`${total} of ${maxStars} stars`}>
             <Star size={18} />
-            <b>{total}</b>/{MAX_STARS}
+            <b>{total}</b>/{maxStars}
             <span className="bar">
-              <i style={{ width: `${(total / MAX_STARS) * 100}%` }} />
+              <i style={{ width: `${(total / maxStars) * 100}%` }} />
             </span>
           </span>
         </header>
+        <div className="tier-tabs rise" role="tablist" aria-label="Difficulty" style={vars({ '--i': 1 })}>
+          {TIERS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tier === t.id}
+              className={`tier-tab tier-${t.id} framed no-brk ${tier === t.id ? 'on' : ''}`}
+              onClick={() => {
+                tap();
+                setTier(t.id);
+              }}
+            >
+              <TierMeter tier={t.id} size={0.8} />
+              <span>{t.name}</span>
+              <small>
+                {tierStars(p, t.id)}/{packMax(t.id)}
+              </small>
+            </button>
+          ))}
+        </div>
         {WORLDS.map((w, wi) => {
-          const levels = STORY.map((l, i) => ({ l, i })).filter((x) => x.l.world === w.id);
+          const levels = pack.map((l, i) => ({ l, i })).filter((x) => x.l.world === w.id);
+          if (!levels.length) return null;
           const got = levels.reduce((a, x) => a + (p.stars[x.l.id] ?? 0), 0);
           const max = levels.length * 3;
-          const worldOpen = isUnlocked(p, levels[0].i);
+          const worldOpen = isUnlocked(p, levels[0].i, tier);
           return (
             <section
-              key={w.id}
+              key={`${tier}-${w.id}`}
               className={`world-card glass framed rise world-${w.id} ${worldOpen ? '' : 'sealed'}`}
               style={vars({ '--a': w.sky[0], '--b': w.sky[1], '--accent': w.accent, '--i': 2 + wi })}
             >
@@ -603,14 +651,14 @@ export function MapScreen() {
                         y1={y0}
                         x2={x1}
                         y2={100 - y0}
-                        className={isUnlocked(p, i) ? 'lit' : ''}
+                        className={isUnlocked(p, i, tier) ? 'lit' : ''}
                         vectorEffect="non-scaling-stroke"
                       />
                     );
                   })}
                 </svg>
                 {levels.map(({ l, i }, k) => {
-                  const open = isUnlocked(p, i);
+                  const open = isUnlocked(p, i, tier);
                   const stars = p.stars[l.id] ?? 0;
                   const isNext = i === rec;
                   return (
@@ -621,11 +669,11 @@ export function MapScreen() {
                       aria-label={
                         open
                           ? `Dream ${i + 1}, ${l.name}, ${stars} of 3 stars${isNext ? ', recommended' : ''}`
-                          : `Dream ${i + 1}, ${l.name}, locked: clear ${STORY[i - 1]?.name ?? 'the dream before'} first`
+                          : `Dream ${i + 1}, ${l.name}, locked: clear ${pack[i - 1]?.name ?? 'the dream before'} first`
                       }
                       onClick={() => {
                         tap();
-                        startStory(i);
+                        startStory(i, tier);
                       }}
                     >
                       {isNext && <span className="next-tag">Next</span>}
@@ -707,7 +755,7 @@ export function DuelSetup() {
                     }}
                   >
                     {e === 'adaptive'
-                      ? `Adaptive (${Math.round(echoSkillFor(p.rating, 'adaptive') * 100)}%)`
+                      ? `Adaptive (${Math.round(echoSkillFor(p.rating, 'adaptive', p.tier) * 100)}%)`
                       : e === 'easy'
                         ? 'Sleepy'
                         : 'Lucid'}

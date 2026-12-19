@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Coach as CoachLine } from '../store/gameStore';
 import { useGameStore } from '../store/gameStore';
-import { hintDelay, KAI_SKIN, ECHO_SKIN, SKINS, rank, type Skin } from '../game/profile';
+import { hintDelay, KAI_SKIN, ECHO_SKIN, SKINS, rank, recommendLevel, type Skin } from '../game/profile';
 import { setMusic, setSound, sfx, unlockAudio } from '../game/audio';
 import { duelDistance, DUEL_TURN_LIMIT } from '../puzzle/duel';
-import { STORY, worldOf } from '../puzzle/levels';
+import { worldOf } from '../puzzle/levels';
+import { PACKS, TIERS, tierInfo } from '../puzzle/tiers';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Back,
   Bolt,
@@ -134,36 +136,60 @@ function PauseButton() {
 }
 
 function StoryHUD() {
-  const play = useGameStore((s) => s.play)!;
-  const profile = useGameStore((s) => s.profile);
+  // Narrow selectors: the store copies `play` on every walk step and view change, and the HUD only
+  // needs these few values (audit P3-8).
+  const h = useGameStore(
+    useShallow((s) => {
+      const p = s.play!;
+      const r = p.story!;
+      return {
+        run: r,
+        moves: r.moves,
+        par: r.par,
+        hints: r.hints,
+        canUndo: r.history.length > 0,
+        walking: !!p.walk,
+        over: p.over,
+        level: p.level,
+        index: p.index,
+        tier: p.tier,
+      };
+    }),
+  );
+  const rating = useGameStore((s) => s.profile.rating);
   const undo = useGameStore((s) => s.undo);
   const restart = useGameStore((s) => s.restart);
   const askHint = useGameStore((s) => s.askHint);
   const say = useGameStore((s) => s.say);
-  const r = play.story!;
+  const { run: r, moves, par, hints, tier } = h;
   const [offer, setOffer] = useState(false);
-  const world = worldOf(play.level.world);
-  // Red only once the moves pass the 3-star limit (par plus one spare move per six).
-  const over = r.moves - liveTarget(r.par, 0, 0).limit;
-  const target = liveTarget(r.par, r.hints, r.moves);
-  const cap = hintCap(r.par);
+  const world = worldOf(h.level.world);
+  const info = tierInfo(tier);
+  const allowed = info.hints;
+  const left = allowed === Infinity ? Infinity : Math.max(0, allowed - hints);
+  const noHints = left === 0;
+  // Red only once the moves pass the 3-star limit.
+  const over = moves - liveTarget(par, 0, 0, tier).limit;
+  const target = liveTarget(par, hints, moves, tier);
+  const cap = hintCap(par, tier);
   const [capNote, setCapNote] = useState(false);
 
   // The first hint of a run costs the third star: say so, briefly, where the score is.
   useEffect(() => {
-    if (r.hints !== 1) {
+    if (hints !== 1) {
       setCapNote(false);
       return;
     }
     setCapNote(true);
     const t = window.setTimeout(() => setCapNote(false), 4500);
     return () => window.clearTimeout(t);
-  }, [r.hints, r]);
+  }, [hints, r]);
 
-  // Dream Sense decides how long Lumi waits before offering help.
+  // Dream Sense decides how long Lumi waits before offering help. Never in Pro or with no hints left.
   useEffect(() => {
     setOffer(false);
-    const delay = hintDelay(profile.rating) * 1000;
+    if (noHints) return;
+    const delay = hintDelay(rating) * 1000;
     const t = window.setTimeout(() => {
       const cur = useGameStore.getState().play;
       if (cur?.story === r && !cur.over && !useGameStore.getState().paused) {
@@ -172,36 +198,44 @@ function StoryHUD() {
       }
     }, delay);
     return () => window.clearTimeout(t);
-  }, [r.moves, r, profile.rating, say]);
+  }, [moves, r, rating, say, noHints]);
 
+  const hintLabel = allowed === 0 ? 'No hints in Pro' : noHints ? 'No hints left' : left === Infinity ? 'Hint' : `${left} left`;
+  const hintDesc =
+    allowed === 0
+      ? 'Pro dreams have no hints.'
+      : noHints
+        ? 'No hints left in this dream.'
+        : `${left === Infinity ? '' : `${left} left. `}Using a hint caps this dream at ${cap} stars.`;
   return (
     <>
       <div className="hud-top">
         <PauseButton />
-        <div className="hud-title glass framed no-brk">
+        <div className={`hud-title glass framed no-brk tier-${tier}`}>
           <small>
             <span className="hud-emblem">
-              <WorldEmblem world={play.level.world} />
+              <WorldEmblem world={h.level.world} />
             </span>
-            {world.name} · Dream {play.index + 1}/{STORY.length}
+            <span className="ht-tier">{info.name}</span>
+            <span className="ht-world"> · {world.name}</span> · Dream {h.index + 1}/{PACKS[tier].length}
           </small>
-          <b>{play.level.name}</b>
+          <b>{h.level.name}</b>
         </div>
         <div
           className="split-pill glass framed no-brk"
           role="group"
-          aria-label={`Moves ${r.moves}, par ${r.par}. ${target.limit >= 0 ? `${target.stars} stars at ${target.limit} moves or fewer.` : 'One star.'}`}
+          aria-label={`Moves ${moves}, par ${par}. ${target.limit >= 0 ? `${target.stars} stars at ${target.limit} moves or fewer.` : 'One star.'}`}
         >
           <div className="sp-row">
             <span className={`sp-half sp-moves ${over > 0 ? 'over' : ''}`}>
               <small>Moves</small>
-              <b key={r.moves} className="bump">
-                {r.moves}
+              <b key={moves} className="bump">
+                {moves}
               </b>
             </span>
             <span className="sp-half sp-par">
               <small>Par</small>
-              <b>{r.par}</b>
+              <b>{par}</b>
             </span>
           </div>
           <span className={`sp-goal goal-${target.stars}`} aria-hidden="true">
@@ -221,7 +255,7 @@ function StoryHUD() {
         <button
           className="act-btn"
           aria-label="Undo"
-          disabled={!r.history.length || !!play.walk}
+          disabled={!h.canUndo || h.walking}
           onClick={() => {
             tap();
             undo();
@@ -246,10 +280,10 @@ function StoryHUD() {
           <small>Restart</small>
         </button>
         <button
-          className={`act-btn hint ${offer ? 'pulse' : ''}`}
+          className={`act-btn hint ${offer ? 'pulse' : ''} ${noHints ? 'none' : ''}`}
           aria-label="Hint"
           aria-describedby="hint-cost"
-          disabled={!!play.walk || play.over}
+          disabled={h.walking || h.over || noHints}
           onClick={() => {
             setOffer(false);
             unlockAudio();
@@ -258,12 +292,12 @@ function StoryHUD() {
         >
           <span className="act-disc">
             <Bulb size={30} />
-            {r.hints > 0 && <em className="act-count">{r.hints}</em>}
+            {left !== Infinity && !noHints && <em className="act-count">{left}</em>}
           </span>
-          <small>Hint</small>
+          <small>{hintLabel}</small>
         </button>
         <span id="hint-cost" className="sr-only">
-          {r.hints === 0 ? `Using a hint caps this dream at ${cap} stars.` : `${r.hints} used.`}
+          {hintDesc}
         </span>
       </div>
     </>
@@ -273,16 +307,23 @@ function StoryHUD() {
 /* ------------------------------------------------------------------ duel HUD */
 
 function DuelHUD() {
-  const play = useGameStore((s) => s.play)!;
-  const profile = useGameStore((s) => s.profile);
-  const run = play.duel!;
-  const st = run.state;
-  const names = play.mode === 'echo' ? ['You', 'Echo'] : ['Mira', 'Kai'];
-  const skins: Skin[] = [SKINS[profile.skin] ?? SKINS.lilac, play.mode === 'echo' ? ECHO_SKIN : KAI_SKIN];
-  const d = [duelDistance(play.level, st.pos[0], st.mechs), duelDistance(play.level, st.pos[1], st.mechs)];
+  // The duel state object is replaced on every move, so these selectors only change on real turns.
+  const { mode, level, st, thinking } = useGameStore(
+    useShallow((s) => ({
+      mode: s.play!.mode,
+      level: s.play!.level,
+      st: s.play!.duel!.state,
+      thinking: s.play!.duel!.thinking,
+    })),
+  );
+  const skinId = useGameStore((s) => s.profile.skin);
+  const names = mode === 'echo' ? ['You', 'Echo'] : ['Mira', 'Kai'];
+  const skins: Skin[] = [SKINS[skinId] ?? SKINS.lilac, mode === 'echo' ? ECHO_SKIN : KAI_SKIN];
+  const d = [duelDistance(level, st.pos[0], st.mechs), duelDistance(level, st.pos[1], st.mechs)];
   const left = Math.max(0, DUEL_TURN_LIMIT - st.moves);
   const live = st.winner === -1;
-  const banner = duelBanner(play);
+  const banner = duelBanner(mode, st, thinking);
+  const play = { mode };
   return (
     <>
       <div className="hud-top duel">
@@ -311,8 +352,8 @@ function DuelHUD() {
         <span className="hud-spacer" aria-hidden="true" />
       </div>
       <div
-        key={`${st.turn}-${run.thinking}-${live}`}
-        className={`turn-banner glass framed no-brk ${run.thinking ? 'thinking' : ''} who-${live ? st.turn : 'over'}`}
+        key={`${st.turn}-${thinking}-${live}`}
+        className={`turn-banner glass framed no-brk ${thinking ? 'thinking' : ''} who-${live ? st.turn : 'over'}`}
       >
         <i className="turn-dot" aria-hidden="true" />
         <span>
@@ -325,12 +366,13 @@ function DuelHUD() {
 }
 
 export function PlayHUD() {
-  const play = useGameStore((s) => s.play);
+  const world = useGameStore((s) => s.play?.level.world);
+  const isStory = useGameStore((s) => !!s.play?.story);
   const paused = useGameStore((s) => s.paused);
-  if (!play) return null;
+  if (!world) return null;
   return (
-    <div className={`screen play-screen world-${play.level.world}`}>
-      {play.story ? <StoryHUD /> : <DuelHUD />}
+    <div className={`screen play-screen world-${world}`}>
+      {isStory ? <StoryHUD /> : <DuelHUD />}
       <Coach />
       {paused && <PauseMenu />}
     </div>
@@ -551,6 +593,7 @@ function RewardChip({
 
 export function Results() {
   const r = useGameStore((s) => s.result);
+  const profile = useGameStore((s) => s.profile);
   const startStory = useGameStore((s) => s.startStory);
   const startDuel = useGameStore((s) => s.startDuel);
   const leave = useGameStore((s) => s.leave);
@@ -574,7 +617,11 @@ export function Results() {
   if (!r) return null;
   const story = r.mode === 'story';
   const hasStars = story || r.mode === 'echo';
-  const nextIndex = story && r.index + 1 < STORY.length ? r.index + 1 : null;
+  // "Next dream" stays inside the pack; after its last dream, offer the next tier up.
+  const pack = PACKS[r.tier];
+  const nextIndex = story && r.index + 1 < pack.length ? r.index + 1 : null;
+  const tierIdx = TIERS.findIndex((t) => t.id === r.tier);
+  const nextTier = story && nextIndex === null ? (TIERS[tierIdx + 1] ?? null) : null;
   const title = resultTitle(r);
   const delta = Math.round(r.ratingAfter - r.ratingBefore);
   // A local duel always has a winner to cheer for unless it is a draw.
@@ -587,7 +634,7 @@ export function Results() {
   const t0 = 1500;
   const replay = () => {
     tap();
-    if (story) startStory(r.index);
+    if (story) startStory(r.index, r.tier);
     else startDuel(r.mode, r.level.id);
   };
   return (
@@ -602,6 +649,7 @@ export function Results() {
       <div className="result-card glass framed">
         <div className={`rays ${won ? '' : 'dim'}`} aria-hidden="true" />
         <small className="result-kicker">
+          {story && `${tierInfo(r.tier).name} · `}
           {worldOf(r.level.world).name} · {r.level.name}
         </small>
         {hasStars && (
@@ -673,10 +721,21 @@ export function Results() {
               data-autofocus
               onClick={() => {
                 tap();
-                startStory(nextIndex);
+                startStory(nextIndex, r.tier);
               }}
             >
               Next dream
+            </button>
+          ) : nextTier ? (
+            <button
+              className="btn primary framed wide"
+              data-autofocus
+              onClick={() => {
+                tap();
+                startStory(recommendLevel(profile, nextTier.id), nextTier.id);
+              }}
+            >
+              Try {nextTier.name}
             </button>
           ) : (
             <button className="btn primary framed wide" data-autofocus onClick={replay}>
@@ -684,7 +743,7 @@ export function Results() {
               {story ? 'Replay' : 'Rematch'}
             </button>
           )}
-          {nextIndex !== null && (
+          {(nextIndex !== null || nextTier) && (
             <button className="btn framed no-brk" onClick={replay}>
               <Restart size={18} />
               Replay

@@ -35,7 +35,7 @@ export function missedReasons(r: Result) {
   if (r.mode !== 'story' || r.stars >= 3) return [];
   const out: string[] = [];
   if (r.hints > 0) out.push(`${r.hints} hint${r.hints > 1 ? 's' : ''} used`);
-  const limit = movesFor(r.par, 0, 3);
+  const limit = movesFor(r.par, 0, 3, r.tier);
   if (limit >= 0 && r.moves > limit) out.push(`${r.moves - r.par} over par`);
   return out;
 }
@@ -63,19 +63,17 @@ export function resultSummary(r: Result) {
 const RULE = `walk up to ${DUEL_STEPS} tiles or move one mechanism`;
 
 /** What the duel banner shows. Keeps the words "Your turn" for the player's turn (e2e relies on it). */
-export function duelBanner(play: Play) {
-  const run = play.duel;
-  if (!run) return { head: '', rule: '' };
-  const st = run.state;
+export function duelBanner(mode: Play['mode'], st: { turn: number; winner: number }, thinking: boolean) {
   if (st.winner !== -1) return { head: 'Duel over', rule: '' };
-  if (run.thinking) return { head: 'Echo is thinking…', rule: '' };
-  if (play.mode === 'echo') return st.turn === 0 ? { head: 'Your turn', rule: RULE } : { head: 'Echo’s turn', rule: '' };
+  if (thinking) return { head: 'Echo is thinking…', rule: '' };
+  if (mode === 'echo') return st.turn === 0 ? { head: 'Your turn', rule: RULE } : { head: 'Echo’s turn', rule: '' };
   return { head: `${st.turn === 0 ? 'Mira' : 'Kai'}’s turn`, rule: RULE };
 }
 
 /** The same moment, worded for the live region. */
 export function duelSpeech(play: Play) {
-  const b = duelBanner(play);
+  if (!play.duel) return '';
+  const b = duelBanner(play.mode, play.duel.state, play.duel.thinking);
   if (play.mode === 'echo' && play.duel?.state.turn === 0 && b.rule) return `Your move: ${b.rule}.`;
   return b.rule ? `${b.head}: ${b.rule}.` : b.head;
 }
