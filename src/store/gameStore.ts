@@ -13,7 +13,7 @@ import {
   type Profile,
 } from '../game/profile';
 import { sfx } from '../game/audio';
-import { DUELS, STORY } from '../puzzle/levels';
+import { DUELS } from '../puzzle/levels';
 import { PACKS, tierInfo, type Tier } from '../puzzle/tiers';
 import { getConfig, isWon, pairKey, turn as turnMech, walk as walkTo, type Blocked } from '../puzzle/rules';
 import { describe as sayAction, distance, par, solve, lastSolveStats } from '../puzzle/solver';
@@ -169,8 +169,10 @@ export const useGameStore = create<Store>((set, get) => {
     const before = get().profile;
     const prevStars = before.stars[p.level.id] ?? 0;
     const firstClear = prevStars === 0;
-    const shards = Math.max(0, stars - prevStars) * 10 + (firstClear ? 10 : 2);
-    const xp = 20 + stars * 10 + (r.moves <= r.par ? 15 : 0);
+    // Harder tiers pay more: Intermediate 1.5x, Pro 2x.
+    const pay = p.tier === 'pro' ? 2 : p.tier === 'intermediate' ? 1.5 : 1;
+    const shards = Math.round((Math.max(0, stars - prevStars) * 10 + (firstClear ? 10 : 2)) * pay);
+    const xp = Math.round((20 + stars * 10 + (r.moves <= r.par ? 15 : 0)) * pay);
     const ratingBefore = before.rating;
     const ratingAfter = rateSolve(ratingBefore, lr);
     update((d) => {
@@ -192,11 +194,16 @@ export const useGameStore = create<Store>((set, get) => {
     if (r.wasted > 0) analysis.push(`${r.wasted} move${r.wasted > 1 ? 's' : ''} took you further from the door.`);
     if (r.illusions > 0) analysis.push(`You walked ${r.illusions} impossible path${r.illusions > 1 ? 's' : ''}.`);
     if (r.hints > 0) analysis.push(`Lumi’s hints used: ${r.hints}.`);
+    const noHints = tierInfo(p.tier).hints === 0;
     analysis.push(
       ratingAfter > ratingBefore + 0.5
-        ? 'Dream Sense went up: Lumi will give you more room to think.'
+        ? noHints
+          ? 'Dream Sense went up.'
+          : 'Dream Sense went up: Lumi will give you more room to think.'
         : ratingAfter < ratingBefore - 0.5
-          ? 'Dream Sense went down a little: Lumi will step in sooner.'
+          ? noHints
+            ? 'Dream Sense went down a little.'
+            : 'Dream Sense went down a little: Lumi will step in sooner.'
           : 'Dream Sense held steady.',
     );
     const levelUp = xpLevel(before.xp + xp) > xpLevel(before.xp);
@@ -639,4 +646,3 @@ export const useGameStore = create<Store>((set, get) => {
   };
 });
 
-export const storyCount = STORY.length;
