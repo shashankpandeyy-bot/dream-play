@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-test('lobby → story dream → hint → pause → lobby → duel vs Echo, with no console errors', async ({ page }) => {
+test('lobby → difficulty → story dream → hint → pause → lobby → duel vs Echo, with no console errors', async ({ page }) => {
+  // Software WebGL (SwiftShader) on a busy machine or CI runner can take well over 30 s for this walk.
+  test.slow();
   const errors: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -15,7 +17,9 @@ test('lobby → story dream → hint → pause → lobby → duel vs Echo, with 
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'How to play' })).toBeHidden();
 
+  // Story asks for a difficulty first: pick Beginner.
   await page.getByRole('button', { name: /^Play/ }).click();
+  await page.getByRole('dialog', { name: 'Choose your difficulty' }).getByRole('button', { name: /^Beginner/ }).click();
   await expect(page.getByText('Wake Up, Mira')).toBeVisible();
 
   // Lumi's hint comes from the solver.

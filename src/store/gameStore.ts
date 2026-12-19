@@ -13,7 +13,8 @@ import {
   type Profile,
 } from '../game/profile';
 import { sfx } from '../game/audio';
-import { DUELS, STORY } from '../puzzle/levels';
+import { DUELS } from '../puzzle/levels';
+import { PACKS, tierInfo, type Tier } from '../puzzle/tiers';
 import { getConfig, isWon, pairKey, turn as turnMech, walk as walkTo, type Blocked } from '../puzzle/rules';
 import { describe as sayAction, distance, par, solve, lastSolveStats } from '../puzzle/solver';
 import {
@@ -64,6 +65,8 @@ export interface Play {
   mode: Mode;
   level: LevelDef;
   index: number;
+  /** Story difficulty pack this dream comes from (duels: the player's current tier). */
+  tier: Tier;
   story?: StoryRun;
   duel?: DuelRun;
   /** What the board shows right now. The scene animates toward it. */
@@ -79,6 +82,7 @@ export interface Result {
   mode: Mode;
   level: LevelDef;
   index: number;
+  tier: Tier;
   stars: number;
   moves: number;
   par: number;
@@ -110,7 +114,9 @@ interface Store {
   setDuelLevel: (id: string) => void;
   updateProfile: (mutate: (p: Profile) => void) => void;
   say: (text: string, who?: Coach['who']) => void;
-  startStory: (index: number) => void;
+  /** Start dream `index` of a pack; the tier defaults to the player's current one and becomes it. */
+  startStory: (index: number, tier?: Tier) => void;
+  setTier: (tier: Tier) => void;
   startDuel: (mode: Mode, levelId: string) => void;
   tapTile: (tile: string) => void;
   tapHandle: (mech: number) => void;
@@ -163,8 +169,10 @@ export const useGameStore = create<Store>((set, get) => {
     const before = get().profile;
     const prevStars = before.stars[p.level.id] ?? 0;
     const firstClear = prevStars === 0;
-    const shards = Math.max(0, stars - prevStars) * 10 + (firstClear ? 10 : 2);
-    const xp = 20 + stars * 10 + (r.moves <= r.par ? 15 : 0);
+    // Harder tiers pay more: Intermediate 1.5x, Pro 2x.
+    const pay = p.tier === 'pro' ? 2 : p.tier === 'intermediate' ? 1.5 : 1;
+    const shards = Math.round((Math.max(0, stars - prevStars) * 10 + (firstClear ? 10 : 2)) * pay);
+    const xp = Math.round((20 + stars * 10 + (r.moves <= r.par ? 15 : 0)) * pay);
     const ratingBefore = before.rating;
     const ratingAfter = rateSolve(ratingBefore, lr);
     update((d) => {
@@ -180,16 +188,22 @@ export const useGameStore = create<Store>((set, get) => {
       if (r.hints === 0) bumpMission(d, 'noHint');
     });
     const analysis: string[] = [];
-    if (r.moves <= r.par) analysis.push(`You matched Echo’s perfect ${r.par}-move solution.`);
-    else analysis.push(`Echo’s shortest solution takes ${r.par} moves; you used ${r.moves}.`);
+    if (r.moves <= r.par) analysis.push(`You matched par: the shortest route is ${r.par} moves.`);
+    else if (stars === 3) analysis.push(`Close to par: the shortest route is ${r.par} moves and you used ${r.moves}.`);
+    else analysis.push(`The shortest route takes ${r.par} moves; you used ${r.moves}.`);
     if (r.wasted > 0) analysis.push(`${r.wasted} move${r.wasted > 1 ? 's' : ''} took you further from the door.`);
     if (r.illusions > 0) analysis.push(`You walked ${r.illusions} impossible path${r.illusions > 1 ? 's' : ''}.`);
     if (r.hints > 0) analysis.push(`Lumi’s hints used: ${r.hints}.`);
+    const noHints = tierInfo(p.tier).hints === 0;
     analysis.push(
       ratingAfter > ratingBefore + 0.5
-        ? 'Dream Sense went up: Lumi will give you more room to think.'
+        ? noHints
+          ? 'Dream Sense went up.'
+          : 'Dream Sense went up: Lumi will give you more room to think.'
         : ratingAfter < ratingBefore - 0.5
-          ? 'Dream Sense went down a little: Lumi will step in sooner.'
+          ? noHints
+            ? 'Dream Sense went down a little.'
+            : 'Dream Sense went down a little: Lumi will step in sooner.'
           : 'Dream Sense held steady.',
     );
     const levelUp = xpLevel(before.xp + xp) > xpLevel(before.xp);
@@ -197,11 +211,13 @@ export const useGameStore = create<Store>((set, get) => {
     window.setTimeout(() => {
       if (get().play?.story !== r) return;
       set({
+        paused: false,
         screen: 'result',
         result: {
           mode: 'story',
           level: p.level,
           index: p.index,
+          tier: p.tier,
           stars,
           moves: r.moves,
           par: r.par,
@@ -290,11 +306,13 @@ export const useGameStore = create<Store>((set, get) => {
     window.setTimeout(() => {
       if (get().play?.duel !== run) return;
       set({
+        paused: false,
         screen: 'result',
         result: {
           mode: p.mode,
           level: p.level,
           index: p.index,
+          tier: p.tier,
           stars: w === 0 ? 3 : w === 2 ? 1 : 0,
           moves: run.state.moves,
           par: 0,
@@ -395,9 +413,14 @@ export const useGameStore = create<Store>((set, get) => {
     updateProfile: update,
     say,
 
-    startStory: (index) => {
+    setTier: (tier) => update((p) => void (p.tier = tier)),
+
+    startStory: (index, tier) => {
       clearEcho();
-      const level = STORY[index];
+      const t = tier ?? get().profile.tier;
+      if (t !== get().profile.tier) update((p) => void (p.tier = t));
+      const pack = PACKS[t];
+      const level = pack[Math.max(0, Math.min(pack.length - 1, index))];
       const state = initialState(level);
       const d = distance(level, state);
       const run: StoryRun = {
@@ -420,7 +443,8 @@ export const useGameStore = create<Store>((set, get) => {
         play: {
           mode: 'story',
           level,
-          index,
+          index: pack.indexOf(level),
+          tier: t,
           story: run,
           view: { pos: [state.player], mechs: [...state.mechs] },
           walk: null,
@@ -448,7 +472,13 @@ export const useGameStore = create<Store>((set, get) => {
           mode,
           level,
           index: DUELS.indexOf(level),
-          duel: { state, echoSkill: echoSkillFor(prof.rating, prof.settings.echo), feed: [], thinking: false },
+          tier: prof.tier,
+          duel: {
+            state,
+            echoSkill: echoSkillFor(prof.rating, prof.settings.echo, prof.tier),
+            feed: [],
+            thinking: false,
+          },
           view: { pos: [...state.pos], mechs: [...state.mechs] },
           walk: null,
           pendingMechs: null,
@@ -579,7 +609,7 @@ export const useGameStore = create<Store>((set, get) => {
     restart: () => {
       const p = get().play;
       if (!p) return;
-      if (p.story) get().startStory(p.index);
+      if (p.story) get().startStory(p.index, p.tier);
       else get().startDuel(p.mode, p.level.id);
     },
 
@@ -587,6 +617,17 @@ export const useGameStore = create<Store>((set, get) => {
       const p = get().play;
       if (!p?.story || p.walk || p.over) return;
       const r = p.story;
+      // The current hint is still on the board (a double tap, say): repeat it for free.
+      if (p.hint) {
+        say(`Still the same step. Next: ${sayAction(p.level, p.hint)}.`);
+        return;
+      }
+      const allowed = tierInfo(p.tier).hints;
+      if (r.hints >= allowed) {
+        sfx.blocked();
+        say(allowed === 0 ? 'Pro dreams have no hints. Trust your eyes.' : 'No hints left in this dream. You can do it!');
+        return;
+      }
       const plan = solve(p.level, r.state);
       if (!plan || !plan.length) {
         say('Even I can’t find a way from here. Try Undo or Restart.');
@@ -610,4 +651,3 @@ export const useGameStore = create<Store>((set, get) => {
   };
 });
 
-export const storyCount = STORY.length;

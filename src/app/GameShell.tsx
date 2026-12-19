@@ -3,6 +3,7 @@ import { Stage } from '../scene/Stage';
 import { ErrorBoundary, GlobalErrorListener } from '../ui/ErrorOverlay';
 import { DuelSetup, Lobby, MapScreen, Wardrobe } from '../ui/Lobby';
 import { PlayHUD, Results } from '../ui/Play';
+import { Announcer } from '../ui/Announcer';
 import { useGameStore } from '../store/gameStore';
 import { worldOf } from '../puzzle/levels';
 import { setMusic, setSound, unlockAudio } from '../game/audio';
@@ -29,8 +30,11 @@ export function GameShell() {
     const onKey = (e: KeyboardEvent) => {
       const s = useGameStore.getState();
       if (s.screen !== 'play') return;
-      if (e.key === 'Escape' || e.key === 'p') s.setPaused(!s.paused);
-      else if (!s.paused && (e.key === 'z' || e.key === 'u')) s.undo();
+      if (e.key === 'Escape') s.setPaused(!s.paused);
+      else if (e.key === 'p') {
+        // Pause only: toggling here would also close Settings stacked over Pause.
+        if (!s.paused) s.setPaused(true);
+      } else if (!s.paused && (e.key === 'z' || e.key === 'u')) s.undo();
       else if (!s.paused && e.key === 'h') s.askHint();
       else if (!s.paused && e.key === 'r') s.restart();
     };
@@ -48,7 +52,14 @@ export function GameShell() {
 
   return (
     <ErrorBoundary>
-      <div className="sky" style={{ background: `radial-gradient(120% 90% at 50% 30%, ${sky[0]}, ${sky[1]})` }} />
+      <div
+        className={`sky sky-${onBoard ? 'board' : screen}`}
+        style={{ background: `radial-gradient(120% 90% at 50% 30%, ${sky[0]}, ${sky[1]})` }}
+      >
+        {/* Lobby only: a warm spotlight behind the hero island and a soft halo behind the logo. */}
+        <div className="sky-spot" />
+        <div className="sky-halo" />
+      </div>
       <Stage />
       {screen === 'lobby' && <Lobby />}
       {screen === 'map' && <MapScreen />}
@@ -56,6 +67,8 @@ export function GameShell() {
       {screen === 'wardrobe' && <Wardrobe />}
       {screen === 'play' && <PlayHUD />}
       {screen === 'result' && <Results />}
+      {/* Persistent live region: duel turns and the result summary. Never unmounts. */}
+      <Announcer />
       <GlobalErrorListener />
     </ErrorBoundary>
   );

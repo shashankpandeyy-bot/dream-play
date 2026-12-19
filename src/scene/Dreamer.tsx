@@ -1,118 +1,117 @@
-import { forwardRef, useMemo, useRef } from 'react';
+import { forwardRef, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, Group, MeshBasicMaterial, MeshLambertMaterial } from 'three';
+import type { Group, Sprite } from 'three';
 import type { Skin } from '../game/profile';
+import { charBasic, dreamerGeo as G, dreamerMats, flatGeo, fxMats, glowMat } from './assets';
+import { motionPrefs, type DreamerFx } from './motion';
+
+interface DreamerProps {
+  skin: Skin;
+  /** Echo: dark face, glowing eyes, cyan rim and aura. */
+  masked?: boolean;
+  scale?: number;
+  idle?: boolean;
+  /** Hop, landing and "nope" feedback written by the board. */
+  fx?: DreamerFx;
+}
 
 /**
- * Mira (and her rival Echo, and Kai): a small dreamer in a sleeping cloak and nightcap,
- * carrying a lantern. Built from primitives so it costs nothing to load.
- * The outer group is positioned by the board; the inner one bobs and turns.
+ * Mira (and her rival Echo, and Kai): a small dreamer in a sleeping robe and a floppy nightcap,
+ * carrying a lantern. Built from shared merged primitives (about nine draw calls).
+ * The outer group is positioned by the board; the inner one bobs, squashes and turns.
  */
-export const Dreamer = forwardRef<Group, { skin: Skin; masked?: boolean; scale?: number; idle?: boolean }>(
-  function Dreamer({ skin, masked = false, scale = 1, idle = true }, ref) {
-    const inner = useRef<Group>(null);
-    const mats = useMemo(
-      () => ({
-        cloak: new MeshLambertMaterial({ color: skin.cloak }),
-        trim: new MeshLambertMaterial({ color: skin.trim }),
-        face: new MeshLambertMaterial({ color: masked ? '#1b1433' : '#ffe2cc' }),
-        eye: new MeshBasicMaterial({ color: masked ? skin.glow : '#2a1d3a' }),
-        glow: new MeshBasicMaterial({ color: new Color(skin.glow).multiplyScalar(1.2) }),
-        shadow: new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false }),
-        cheek: new MeshBasicMaterial({ color: '#ff9db5' }),
-      }),
-      [skin, masked],
-    );
-    const phase = useMemo(() => Math.random() * 6, []);
+export const Dreamer = forwardRef<Group, DreamerProps>(function Dreamer(
+  { skin, masked = false, scale = 1, idle = true, fx },
+  ref,
+) {
+  const inner = useRef<Group>(null);
+  const lantern = useRef<Group>(null);
+  const mats = dreamerMats(skin, masked);
+  const [phase] = useState(() => Math.random() * 6);
 
-    useFrame(({ clock }) => {
-      if (!inner.current || !idle) return;
-      const t = clock.elapsedTime + phase;
-      inner.current.position.y = Math.abs(Math.sin(t * 2.2)) * 0.03;
-      inner.current.rotation.z = Math.sin(t * 1.3) * 0.03;
-    });
+  useFrame(({ clock }) => {
+    const b = inner.current;
+    if (!b) return;
+    const t = clock.elapsedTime;
+    if (motionPrefs.reduced) {
+      b.scale.set(1, 1, 1);
+      b.position.y = 0;
+      b.rotation.set(0, 0, 0);
+      if (lantern.current) lantern.current.rotation.z = 0;
+      return;
+    }
+    let sy = 1;
+    let y = 0;
+    let ry = 0;
+    let rz = 0;
+    let swing = Math.sin((t + phase) * 2.1) * 0.1;
+    if (fx && fx.hop >= 0) {
+      // Stretch while airborne.
+      sy = 1 + 0.1 * Math.sin(fx.hop * Math.PI);
+      swing = Math.sin(fx.hop * Math.PI * 2) * 0.35;
+    } else if (idle) {
+      const k = Math.sin((t + phase) * 2.2);
+      y = (k * 0.5 + 0.5) * 0.024;
+      sy = 1 + k * 0.02;
+      rz = Math.sin((t + phase) * 1.3) * 0.03;
+    }
+    if (fx) {
+      // Squash on landing, then a small springy overshoot.
+      const la = t - fx.land;
+      if (la >= 0 && la < 0.55) {
+        const k = la / 0.55;
+        sy *= 1 - 0.22 * Math.exp(-k * 4) * Math.cos(k * Math.PI * 2.6);
+      }
+      const sa = t - fx.step;
+      if (sa >= 0 && sa < 0.16) sy *= 1 - 0.1 * Math.sin((sa / 0.16) * Math.PI);
+      // A quick head shake when a tap is refused.
+      const na = t - fx.nope;
+      if (na >= 0 && na < 0.5) ry = Math.sin(na * 30) * 0.34 * (1 - na / 0.5);
+    }
+    const sxz = 1 / Math.sqrt(sy);
+    b.scale.set(sxz, sy, sxz);
+    b.position.y = y;
+    b.rotation.set(0, ry, rz);
+    if (lantern.current) lantern.current.rotation.z = swing;
+  });
 
-    return (
-      <group ref={ref} scale={scale}>
-        <mesh rotation-x={-Math.PI / 2} position-y={0.01} material={mats.shadow}>
-          <circleGeometry args={[0.26, 20]} />
-        </mesh>
-        <group ref={inner} name="body">
-          <mesh position-y={0.27} material={mats.cloak}>
-            <coneGeometry args={[0.27, 0.56, 18]} />
-          </mesh>
-          <mesh position-y={0.5} material={mats.trim}>
-            <torusGeometry args={[0.13, 0.04, 8, 18]} />
-          </mesh>
-          <mesh position-y={0.66} material={mats.face}>
-            <sphereGeometry args={[0.2, 20, 16]} />
-          </mesh>
-          <mesh position={[-0.07, 0.68, 0.17]} material={mats.eye}>
-            <sphereGeometry args={[0.028, 8, 8]} />
-          </mesh>
-          <mesh position={[0.07, 0.68, 0.17]} material={mats.eye}>
-            <sphereGeometry args={[0.028, 8, 8]} />
-          </mesh>
-          {!masked && (
-            <>
-              <mesh position={[-0.12, 0.62, 0.14]} material={mats.cheek}>
-                <sphereGeometry args={[0.03, 8, 8]} />
-              </mesh>
-              <mesh position={[0.12, 0.62, 0.14]} material={mats.cheek}>
-                <sphereGeometry args={[0.03, 8, 8]} />
-              </mesh>
-            </>
-          )}
-          <group position={[0, 0.8, -0.02]} rotation={[-0.35, 0, 0.25]}>
-            <mesh position-y={0.16} material={mats.cloak}>
-              <coneGeometry args={[0.19, 0.42, 16]} />
-            </mesh>
-            <mesh position={[0, 0.38, 0]} material={mats.trim}>
-              <sphereGeometry args={[0.065, 10, 10]} />
-            </mesh>
-            <mesh position-y={-0.02} material={mats.trim}>
-              <torusGeometry args={[0.18, 0.035, 8, 20]} />
-            </mesh>
-          </group>
-          <group position={[0.3, 0.32, 0.06]}>
-            <mesh position-y={0.12} material={mats.trim}>
-              <torusGeometry args={[0.05, 0.012, 6, 12]} />
-            </mesh>
-            <mesh material={mats.glow}>
-              <sphereGeometry args={[0.075, 12, 12]} />
-            </mesh>
-          </group>
+  return (
+    <group ref={ref} scale={scale}>
+      <mesh geometry={flatGeo} material={fxMats.shadow} scale={0.74} position-y={0.012} renderOrder={1} />
+      <group ref={inner}>
+        <mesh geometry={G.cloak} material={mats.cloak} />
+        <mesh geometry={G.trim} material={mats.trim} />
+        <mesh geometry={G.skin} material={mats.skin} />
+        <mesh geometry={G.eyes} material={mats.eye} />
+        {!masked && <mesh geometry={G.shine} material={charBasic.shine} />}
+        {!masked && <mesh geometry={G.face} material={charBasic.face} />}
+        <group ref={lantern} position={G.lanternAt as [number, number, number]}>
+          <mesh geometry={G.lanternFrame} material={mats.trim} />
+          <mesh geometry={G.lanternCore} material={mats.core} />
+          <sprite material={glowMat(skin.glow, 0.8)} position-y={-0.12} scale={0.6} />
         </group>
+        {masked && <sprite material={glowMat(skin.glow, 0.32)} position-y={0.62} scale={1.6} />}
       </group>
-    );
-  },
-);
+    </group>
+  );
+});
 
-/** Lumi, the wisp who guides Mira: a soft light with a little orbiting spark. */
+/** Lumi, the wisp who guides Mira: a warm little light with a face, a halo and an orbiting spark. */
 export const Wisp = forwardRef<Group, { color?: string }>(function Wisp({ color = '#fff3b0' }, ref) {
   const spark = useRef<Group>(null);
-  const mats = useMemo(
-    () => ({
-      core: new MeshBasicMaterial({ color }),
-      halo: new MeshBasicMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false }),
-    }),
-    [color],
-  );
+  const face = useRef<Sprite>(null);
   useFrame(({ clock }) => {
-    if (spark.current) spark.current.rotation.y = clock.elapsedTime * 3;
+    const t = clock.elapsedTime;
+    const still = motionPrefs.reduced;
+    if (spark.current) spark.current.rotation.y = still ? 0.8 : t * 3;
+    if (face.current) face.current.scale.setScalar(still ? 0.44 : 0.44 + Math.sin(t * 6.5) * 0.015);
   });
   return (
     <group ref={ref}>
-      <mesh material={mats.core}>
-        <sphereGeometry args={[0.09, 12, 12]} />
-      </mesh>
-      <mesh material={mats.halo}>
-        <sphereGeometry args={[0.2, 14, 14]} />
-      </mesh>
+      <sprite material={glowMat(color, 0.5)} scale={1.05} />
+      <sprite ref={face} material={charBasic.lumi} scale={0.44} renderOrder={3} />
       <group ref={spark}>
-        <mesh position={[0.22, 0.05, 0]} material={mats.core}>
-          <sphereGeometry args={[0.03, 8, 8]} />
-        </mesh>
+        <sprite material={glowMat('#ffffff', 0.95)} position={[0.25, 0.06, 0]} scale={0.12} />
       </group>
     </group>
   );

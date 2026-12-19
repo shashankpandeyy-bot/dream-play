@@ -1,0 +1,11 @@
+# Not needed to build or serve the game
+docs
+reference
+tests
+test-results
+playwright-report
+scripts
+.claude
+dist
+.env*
+.vercel

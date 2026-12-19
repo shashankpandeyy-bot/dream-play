@@ -1,24 +1,74 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { Group, Mesh, Vector3 } from 'three';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import {
+  Color,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
+  Vector3,
+  AdditiveBlending,
+  type OrthographicCamera,
+} from 'three';
 import { useGameStore } from '../store/gameStore';
 import { runtime } from '../game/core/runtime';
+import { QUALITY } from '../game/systems/PerformanceManager';
 import { ECHO_SKIN, KAI_SKIN, SKINS } from '../game/profile';
 import { explore, getConfig, k3, lensSize, levelIndex, pairKey } from '../puzzle/rules';
 import { DUEL_STEPS } from '../puzzle/duel';
 import type { LevelDef, MechDef, TileDef } from '../puzzle/types';
-import { boxGeo, discGeo, dotGeo, letterMats, MECH_COLORS, ringGeo, stairGeo, worldMats } from './assets';
+import {
+  blobTex,
+  boxGeo,
+  chevronTex,
+  crankGeo,
+  crankOutlineGeo,
+  doorFrameGeo,
+  doorMat,
+  doorPortalGeo,
+  flatGeo,
+  fxMats,
+  gemMat,
+  glowMat,
+  glowTex,
+  glyphGemGeo,
+  glyphGemOutlineGeo,
+  goldMat,
+  hintRingGeo,
+  inkMat,
+  letterMats,
+  lockedMat,
+  MECH_COLORS,
+  plateGeo,
+  raysTex,
+  reachDotGeo,
+  stairGeo,
+  thinRingGeo,
+  worldMats,
+} from './assets';
 import { Dreamer, Wisp } from './Dreamer';
 import { Prop } from './Props';
+import { FxPool } from './fxPool';
+import { LOOKS } from './look';
+import { motionPrefs, newDreamerFx, useReducedMotion, type DreamerFx } from './motion';
 
 const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
 const HALF_PI = Math.PI / 2;
 const WALK_SPEED = 3.6;
+const HOP = 0.15;
+const _pivot = new Vector3();
+const _step = new Vector3();
 
 /** Animated value of one mechanism: quarter turns, slider steps or lens size. */
 interface MechAnim {
   cur: number;
   target: number;
+  /** What is drawn: `cur` plus any "nope" wiggle. */
+  show: number;
+  /** When a turn of this mechanism was refused. */
+  nope: number;
 }
 
 const stairRotation = (dir: readonly number[] | undefined) => {
@@ -43,7 +93,7 @@ function tileSurface(level: LevelDef, id: string, anims: MechAnim[], out: Vector
     const mi = ix.mechIndex.get(lid)!;
     const m = level.mechs[mi];
     if (m.type === 'lens') {
-      const s = anims[mi].cur;
+      const s = anims[mi].show;
       return out.set(m.anchor[0] + Number(si) * m.grow[0], m.anchor[1] + s - 0.5, m.anchor[2] + Number(sk) * m.grow[1]);
     }
   }
@@ -54,12 +104,13 @@ function tileSurface(level: LevelDef, id: string, anims: MechAnim[], out: Vector
     const mi = ix.mechIndex.get(t.group)!;
     const m = level.mechs[mi];
     if (m.type === 'rotator') {
+      _pivot.set(m.pivot[0], m.pivot[1], m.pivot[2]);
       out
-        .sub(new Vector3(...m.pivot))
-        .applyAxisAngle(AXES[m.axis], anims[mi].cur * HALF_PI)
-        .add(new Vector3(...m.pivot));
+        .sub(_pivot)
+        .applyAxisAngle(AXES[m.axis], anims[mi].show * HALF_PI)
+        .add(_pivot);
     } else if (m.type === 'slider') {
-      out.addScaledVector(new Vector3(...m.step), anims[mi].cur);
+      out.addScaledVector(_step.set(m.step[0], m.step[1], m.step[2]), anims[mi].show);
     }
   }
   out.y += t.kind === 'stair' ? 0 : 0.5;
@@ -75,6 +126,7 @@ function walkPoints(level: LevelDef, mechs: number[], path: string[]) {
   };
   const pts: Vector3[] = [top(path[0])];
   const jumps: boolean[] = [false];
+  const tops: boolean[] = [true];
   for (let i = 1; i < path.length; i++) {
     const a = cfg.placed.get(path[i - 1])!;
     const b = cfg.placed.get(path[i])!;
@@ -83,19 +135,33 @@ function walkPoints(level: LevelDef, mechs: number[], path: string[]) {
       const e = new Vector3(b.pos[0] - a.pos[0] - k, 0, b.pos[2] - a.pos[2] - k);
       pts.push(top(a.id).addScaledVector(e, 0.5));
       jumps.push(false);
+      tops.push(false);
       pts.push(top(b.id).addScaledVector(e, -0.5));
       jumps.push(true);
+      tops.push(false);
     } else {
       const h =
         a.kind !== 'stair' ? a.pos[1] + 0.5 : b.kind !== 'stair' ? b.pos[1] + 0.5 : Math.max(a.pos[1], b.pos[1]) - 0.5;
       pts.push(new Vector3((a.pos[0] + b.pos[0]) / 2, h, (a.pos[2] + b.pos[2]) / 2));
       jumps.push(false);
+      tops.push(false);
     }
     pts.push(top(b.id));
     jumps.push(false);
+    tops.push(true);
   }
-  return { pts, jumps };
+  return { pts, jumps, tops };
 }
+
+/** Did that tap get refused? The store says so with a coach line and no change to `play`. */
+function tapRefused(act: () => void) {
+  const s0 = useGameStore.getState();
+  act();
+  const s1 = useGameStore.getState();
+  return s1.play === s0.play && !!s1.coach && s1.coach.id !== s0.coach?.id;
+}
+
+type OnTap = (tile: string, refused: boolean) => void;
 
 interface TileProps {
   t: TileDef;
@@ -103,15 +169,16 @@ interface TileProps {
   offset?: readonly number[];
   mi?: number;
   plate: boolean;
+  onTap: OnTap;
 }
 
-function Tile({ t, level, offset = [0, 0, 0], mi, plate }: TileProps) {
+function Tile({ t, level, offset = [0, 0, 0], mi, plate, onTap }: TileProps) {
   const mats = worldMats(level.world);
-  const tapTile = useGameStore((s) => s.tapTile);
   const pos: [number, number, number] = [t.at[0] - offset[0], t.at[1] - offset[1], t.at[2] - offset[2]];
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    tapTile(t.id);
+    const refused = tapRefused(() => useGameStore.getState().tapTile(t.id));
+    onTap(t.id, refused);
   };
   const isGoal = t.id === level.goal;
   const material =
@@ -121,9 +188,11 @@ function Tile({ t, level, offset = [0, 0, 0], mi, plate }: TileProps) {
         ? mats.goal
         : mi !== undefined
           ? mats.mech[mi % mats.mech.length]
-          : t.look === 'dark'
-            ? mats.dark
-            : mats.block;
+          : t.kind === 'solid'
+            ? mats.solid
+            : t.look === 'dark'
+              ? mats.dark
+              : mats.block;
   return (
     <group position={pos}>
       {t.kind === 'stair' ? (
@@ -131,111 +200,256 @@ function Tile({ t, level, offset = [0, 0, 0], mi, plate }: TileProps) {
       ) : (
         <mesh geometry={boxGeo} material={material} onClick={onClick} />
       )}
-      {plate && <mesh geometry={discGeo} material={mats.plate} position-y={0.52} onClick={onClick} />}
+      {plate && <mesh geometry={plateGeo} material={mats.plate} position-y={0.525} onClick={onClick} />}
     </group>
   );
 }
 
-function Handle({ m, mi, hinted, locked }: { m: MechDef; mi: number; hinted: boolean; locked: boolean }) {
+const hitGeo = new SphereGeometry(1, 10, 8);
+const chevronMat = new SpriteMaterial({
+  map: chevronTex,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  toneMapped: false,
+});
+
+/** A bobbing chevron pointing at what Lumi suggests (static with reduced motion). */
+function Chevron({ y = 0.75, scale = 0.42 }: { y?: number; scale?: number }) {
+  const s = useRef<Sprite>(null);
+  useFrame(({ clock }) => {
+    if (s.current)
+      s.current.position.y = y + (motionPrefs.reduced ? 0 : Math.abs(Math.sin(clock.elapsedTime * 3.2)) * 0.16);
+  });
+  return <sprite ref={s} material={chevronMat} position-y={y} scale={scale} renderOrder={10} />;
+}
+
+interface HandleProps {
+  m: MechDef;
+  mi: number;
+  hinted: boolean;
+  locked: boolean;
+  anim: MechAnim;
+  onTap: (mi: number, refused: boolean) => void;
+}
+
+function Handle({ m, mi, hinted, locked, anim, onTap }: HandleProps) {
   const g = useRef<Group>(null);
-  const tapHandle = useGameStore((s) => s.tapHandle);
+  const hit = useRef<Mesh>(null);
+  const camera = useThree((s) => s.camera) as OrthographicCamera;
+  const reduced = useReducedMotion();
   const color = MECH_COLORS[mi % MECH_COLORS.length];
+  const glyph = mi % glyphGemGeo.length;
   useFrame(({ clock }, dt) => {
-    if (!g.current) return;
-    g.current.rotation.y += dt * (hinted ? 3 : 0.8);
-    const s = hinted ? 1.15 + Math.sin(clock.elapsedTime * 8) * 0.15 : 1;
-    g.current.scale.setScalar(s);
+    const grp = g.current;
+    if (grp) {
+      const t = clock.elapsedTime;
+      const still = motionPrefs.reduced;
+      if (!still) grp.rotation.y += dt * (hinted ? 2.6 : 0.6);
+      const pulse = hinted && !still ? 1.12 + Math.sin(t * 7) * 0.1 : 1;
+      grp.scale.setScalar(pulse);
+      // Gentle float, and a sharp shake when a turn is refused.
+      const na = t - anim.nope;
+      const shake = !still && na >= 0 && na < 0.42 ? Math.sin(na * 42) * 0.07 * (1 - na / 0.42) : 0;
+      grp.position.set(shake, still ? 0 : Math.sin(t * 1.6 + mi) * 0.05, -shake);
+    }
+    // Keep the finger target at least ~52 CSS px across at any zoom.
+    if (hit.current) hit.current.scale.setScalar(Math.min(1.3, Math.max(0.62, 26 / Math.max(1, camera.zoom))));
   });
   if (!m.handle) return null;
-  const icon =
-    m.type === 'lens' ? (
-      <mesh>
-        <octahedronGeometry args={[0.24, 0]} />
-        <meshLambertMaterial color={color} emissive={color} emissiveIntensity={0.5} />
-      </mesh>
-    ) : m.type === 'slider' ? (
-      <mesh>
-        <boxGeometry args={[0.18, 0.42, 0.18]} />
-        <meshLambertMaterial color={color} emissive={color} emissiveIntensity={0.5} />
-      </mesh>
-    ) : (
-      <mesh>
-        <sphereGeometry args={[0.13, 14, 12]} />
-        <meshLambertMaterial color={color} emissive={color} emissiveIntensity={0.5} />
-      </mesh>
-    );
+  const metal = locked ? lockedMat : goldMat;
   return (
     <group
       position={m.handle as [number, number, number]}
       onClick={(e) => {
         e.stopPropagation();
-        tapHandle(mi);
+        const refused = tapRefused(() => useGameStore.getState().tapHandle(mi));
+        onTap(mi, refused);
       }}
     >
+      {!locked && <sprite material={glowMat('#ffd878', hinted ? 0.8 : 0.45)} scale={hinted ? 1.7 : 1.25} />}
       <group ref={g}>
-        <mesh rotation-x={HALF_PI}>
-          <torusGeometry args={[0.34, 0.06, 10, 28]} />
-          <meshLambertMaterial
-            color={locked ? '#7c7c90' : '#ffcf4a'}
-            emissive="#ffb020"
-            emissiveIntensity={locked ? 0 : 0.35}
-          />
-        </mesh>
-        {[0, 1, 2, 3].map((i) => (
-          <mesh
-            key={i}
-            rotation-y={(i * Math.PI) / 2}
-            position={[Math.cos((i * Math.PI) / 2) * 0.17, 0, -Math.sin((i * Math.PI) / 2) * 0.17]}
-          >
-            <boxGeometry args={[0.34, 0.04, 0.04]} />
-            <meshLambertMaterial color="#ffcf4a" />
-          </mesh>
-        ))}
-        {icon}
+        <mesh geometry={crankGeo} material={metal} />
+        <mesh geometry={crankOutlineGeo} material={inkMat} />
+        <mesh geometry={glyphGemGeo[glyph]} material={gemMat(locked ? '#7c7c90' : color)} />
+        <mesh geometry={glyphGemOutlineGeo[glyph]} material={inkMat} />
       </group>
+      {hinted && reduced && <mesh geometry={hintRingGeoFlat} material={worldMats('palace').hintRing} scale={1.25} />}
+      {hinted && <Chevron y={0.62} />}
       {/* A generous invisible hit area for fingers. */}
-      <mesh visible={false}>
-        <sphereGeometry args={[0.62, 8, 8]} />
-      </mesh>
+      <mesh ref={hit} geometry={hitGeo} visible={false} scale={0.62} />
+    </group>
+  );
+}
+const hintRingGeoFlat = hintRingGeo;
+
+function Door({ at, burst }: { at: Vector3; burst: { t: number } }) {
+  const halo = useRef<Sprite>(null);
+  const rays = useRef<Sprite>(null);
+  const portal = useRef<Mesh>(null);
+  const mats = useMemo(
+    () => ({
+      halo: new SpriteMaterial({
+        map: glowTex,
+        color: '#ffe7a0',
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+      }),
+      rays: new SpriteMaterial({
+        map: raysTex,
+        color: '#fff1c4',
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+      }),
+      portal: (fxMats.portal as MeshBasicMaterial).clone(),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      mats.halo.dispose();
+      mats.rays.dispose();
+      mats.portal.dispose();
+    },
+    [mats],
+  );
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    const still = motionPrefs.reduced;
+    const b = t - burst.t;
+    const won = b >= 0;
+    // Win: a bright flash that settles into a stronger glow.
+    const flash = won ? Math.exp(-b * 2.2) : 0;
+    const base = won ? 1.35 : 1;
+    const pulse = still ? 0 : Math.sin(t * 2.4) * 0.08;
+    if (halo.current) {
+      halo.current.scale.setScalar((1.7 + pulse) * base + flash * (still ? 1 : 3.2));
+      mats.halo.opacity = Math.min(1, 0.62 + flash * 0.5 + (won ? 0.2 : 0));
+    }
+    if (rays.current) {
+      if (!still) mats.rays.rotation += dt * (0.15 + flash * 2.5);
+      rays.current.scale.setScalar(2.1 * base + flash * 2.6);
+      mats.rays.opacity = 0.28 + flash * 0.6 + (won ? 0.15 : 0);
+    }
+    mats.portal.opacity = Math.min(1, 0.85 + (still ? 0 : Math.sin(t * 3) * 0.08) + flash * 0.3);
+  });
+  return (
+    <group position={at}>
+      <group rotation-y={Math.PI / 4}>
+        <mesh geometry={doorFrameGeo} material={doorMat} />
+        <mesh ref={portal} geometry={doorPortalGeo} material={mats.portal} position-z={0.01} />
+      </group>
+      <sprite ref={rays} material={mats.rays} position-y={0.62} scale={2.1} renderOrder={4} />
+      <sprite ref={halo} material={mats.halo} position-y={0.6} scale={1.7} renderOrder={5} />
     </group>
   );
 }
 
-function Door({ at }: { at: Vector3 }) {
-  const glow = useRef<Mesh>(null);
+/** Lumi's suggested tile: a dark and white double ring (readable on any top) and a chevron. */
+function HintMarker({ at }: { at: Vector3 }) {
+  const r = useRef<Mesh>(null);
+  const mats = worldMats('palace');
   useFrame(({ clock }) => {
-    if (glow.current) glow.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 3) * 0.06);
+    if (r.current) r.current.scale.setScalar(motionPrefs.reduced ? 1 : 1 + Math.sin(clock.elapsedTime * 5) * 0.07);
   });
   return (
-    <group position={at} rotation-y={Math.PI / 4}>
-      <mesh position={[-0.3, 0.45, 0]}>
-        <boxGeometry args={[0.1, 0.9, 0.12]} />
-        <meshLambertMaterial color="#ffffff" />
-      </mesh>
-      <mesh position={[0.3, 0.45, 0]}>
-        <boxGeometry args={[0.1, 0.9, 0.12]} />
-        <meshLambertMaterial color="#ffffff" />
-      </mesh>
-      <mesh position={[0, 0.9, 0]}>
-        <torusGeometry args={[0.3, 0.05, 8, 20, Math.PI]} />
-        <meshLambertMaterial color="#ffffff" />
-      </mesh>
-      <mesh ref={glow} position={[0, 0.6, 0]}>
-        <planeGeometry args={[0.5, 0.95]} />
-        <meshBasicMaterial color="#fff2a8" transparent opacity={0.85} side={2} />
-      </mesh>
+    <group position={at}>
+      <mesh ref={r} geometry={hintRingGeo} material={mats.hintRing} position-y={0.012} renderOrder={3} />
+      <Chevron y={0.9} />
     </group>
   );
 }
+
+/* ------------------------------------------------------------------ tap ripples */
+
+interface Ripple {
+  ring: Mesh;
+  flash: Mesh;
+  ringMat: MeshBasicMaterial;
+  flashMat: MeshBasicMaterial;
+  start: number;
+}
+
+const RIPPLE_OK = new Color('#fffaf0');
+const RIPPLE_NO = new Color('#ff5a5a');
+
+function useRipples(n: number) {
+  return useMemo(() => {
+    const out: Ripple[] = [];
+    for (let i = 0; i < n; i++) {
+      const ringMat = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+      const flashMat = new MeshBasicMaterial({
+        map: blobTex,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const ring = new Mesh(thinRingGeo, ringMat);
+      const flash = new Mesh(flatGeo, flashMat);
+      ring.visible = flash.visible = false;
+      ring.renderOrder = flash.renderOrder = 3;
+      out.push({ ring, flash, ringMat, flashMat, start: -1e9 });
+    }
+    return out;
+  }, [n]);
+}
+
+/* ------------------------------------------------------------------ board */
 
 export function Board() {
   const play = useGameStore((s) => s.play)!;
   const profile = useGameStore((s) => s.profile);
   const walkDone = useGameStore((s) => s.walkDone);
+  const quality = useGameStore((s) => s.quality);
+  const clock = useThree((s) => s.clock);
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera) as OrthographicCamera;
   const { level, view, walk, hint } = play;
   const mats = worldMats(level.world);
+  const look = LOOKS[level.world];
   const tiles = useMemo(() => new Map(level.tiles.map((t) => [t.id, t])), [level]);
   const plateTiles = useMemo(() => new Set((level.plates ?? []).map((p) => p.tile)), [level]);
+  const low = QUALITY[quality].tier === 'low';
+
+  /* ------------------------------------------------ fx pools */
+  const pools = useMemo(
+    () => ({ dust: new FxPool(48, false), spark: new FxPool(low ? 48 : 120, true) }),
+    // Rebuilt only when the tier crosses low/not-low.
+    [low],
+  );
+  useEffect(
+    () => () => {
+      pools.dust.dispose();
+      pools.spark.dispose();
+    },
+    [pools],
+  );
+  const ripples = useRipples(4);
+  useEffect(
+    () => () => {
+      for (const r of ripples) {
+        r.ringMat.dispose();
+        r.flashMat.dispose();
+      }
+    },
+    [ripples],
+  );
+  const rippleNext = useRef(0);
+  const colors = useMemo(
+    () => ({
+      dust: new Color(look.dust),
+      gold: new Color('#ffd76a'),
+      white: new Color('#fffbe8'),
+      magic: new Color('#bff6ff'),
+    }),
+    [look.dust],
+  );
 
   /* ------------------------------------------------ mechanism animation */
   const anims = useRef<MechAnim[]>([]);
@@ -245,7 +459,7 @@ export function Board() {
     lastLevel.current = level;
     anims.current = level.mechs.map((m, i) => {
       const v = mechValue(m, view.mechs[i]);
-      return { cur: v, target: v };
+      return { cur: v, target: v, show: v, nope: -1e9 };
     });
     lastMechs.current = view.mechs;
   } else if (lastMechs.current !== view.mechs) {
@@ -271,22 +485,73 @@ export function Board() {
     ? [SKINS[profile.skin] ?? SKINS.lilac, play.mode === 'echo' ? ECHO_SKIN : KAI_SKIN]
     : [SKINS[profile.skin] ?? SKINS.lilac];
   const dreamerRefs = useRef<(Group | null)[]>([]);
+  const dfx = useMemo(() => [newDreamerFx(), newDreamerFx()] as DreamerFx[], []);
   const wispRef = useRef<Group>(null);
-  const walker = useRef<{ seq: number; pts: Vector3[]; jumps: boolean[]; seg: number; t: number } | null>(null);
+  const walker = useRef<{
+    seq: number;
+    pts: Vector3[];
+    jumps: boolean[];
+    tops: boolean[];
+    seg: number;
+    t: number;
+  } | null>(null);
   const scratch = useMemo(() => new Vector3(), []);
   const heading = useRef<number[]>([0.8, 0.8]);
+  const lastTrail = useRef(0);
 
   useEffect(() => {
     if (!walk) {
       walker.current = null;
       return;
     }
-    const { pts, jumps } = walkPoints(level, view.mechs, walk.path);
-    walker.current = { seq: walk.seq, pts, jumps, seg: 1, t: 0 };
+    const { pts, jumps, tops } = walkPoints(level, view.mechs, walk.path);
+    walker.current = { seq: walk.seq, pts, jumps, tops, seg: 1, t: 0 };
   }, [walk, level, view.mechs]);
 
-  useFrame(({ clock }, rawDt) => {
+  /* ------------------------------------------------ win: the door bursts with light */
+  const doorBurst = useRef({ t: Infinity });
+  const reachedDoor = play.over && view.pos.includes(level.goal);
+  useEffect(() => {
+    // A replay or restart of the same level keeps this Board mounted, so clear the old win.
+    if (!reachedDoor) {
+      doorBurst.current.t = Infinity;
+      return;
+    }
+    const now = clock.elapsedTime;
+    doorBurst.current.t = now;
+    if (motionPrefs.reduced) return;
+    const cfg = getConfig(level, view.mechs);
+    const p = cfg.placed.get(level.goal);
+    if (!p) return;
+    const y = p.pos[1] + 0.5;
+    pools.spark.burst(now, p.pos[0], y + 0.6, p.pos[2], low ? 20 : 40, 2.4, 1.3, 0.16, colors.gold, -1.2);
+    pools.spark.burst(now + 0.12, p.pos[0], y + 0.4, p.pos[2], low ? 10 : 22, 1.4, 1.6, 0.12, colors.white, 0.4);
+  }, [reachedDoor, clock, level, view.mechs, pools, colors, low]);
+
+  /* ------------------------------------------------ taps */
+  const spawnRipple = (id: string, refused: boolean) => {
+    const r = ripples[rippleNext.current];
+    rippleNext.current = (rippleNext.current + 1) % ripples.length;
+    const p = tileSurface(level, id, anims.current, scratch, tiles);
+    r.ring.position.set(p.x, p.y + 0.02, p.z);
+    r.flash.position.set(p.x, p.y + 0.015, p.z);
+    const c = refused ? RIPPLE_NO : RIPPLE_OK;
+    r.ringMat.color.copy(c);
+    r.flashMat.color.copy(c);
+    r.start = clock.elapsedTime;
+  };
+  const onTile: OnTap = (id, refused) => {
+    spawnRipple(id, refused);
+    if (refused) dfx[isDuel ? play.duel!.state.turn : 0].nope = clock.elapsedTime;
+  };
+  const onHandle = (mi: number, refused: boolean) => {
+    if (refused) anims.current[mi].nope = clock.elapsedTime;
+  };
+
+  useFrame(({ clock: c }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
+    const now = c.elapsedTime;
+    const reduced = motionPrefs.reduced;
     let moving = false;
     // Mechanisms ease toward their targets.
     level.mechs.forEach((m, i) => {
@@ -296,14 +561,18 @@ export function Board() {
         moving = true;
         a.cur += diff * (1 - Math.exp(-dt * 9));
       } else a.cur = a.target;
+      // "Nope": the mechanism tries to move and springs back.
+      const na = now - a.nope;
+      const amp = m.type === 'rotator' ? 0.05 : 0.07;
+      a.show = a.cur + (!reduced && na >= 0 && na < 0.42 ? Math.sin(na * 38) * amp * (1 - na / 0.42) : 0);
       const g = groupRefs.current[i];
       if (g) {
-        if (m.type === 'rotator') g.rotation[m.axis] = a.cur * HALF_PI;
-        else if (m.type === 'slider') g.position.set(m.step[0] * a.cur, m.step[1] * a.cur, m.step[2] * a.cur);
+        if (m.type === 'rotator') g.rotation[m.axis] = a.show * HALF_PI;
+        else if (m.type === 'slider') g.position.set(m.step[0] * a.show, m.step[1] * a.show, m.step[2] * a.show);
       }
       const lens = lensRefs.current[i];
       if (lens && m.type === 'lens') {
-        const s = a.cur;
+        const s = a.show;
         lens.scale.setScalar(s);
         lens.position.set(
           m.anchor[0] + ((s - 1) / 2) * m.grow[0],
@@ -313,16 +582,24 @@ export function Board() {
       }
     });
 
-    // Dreamers: walk along waypoints, or ride whatever tile they stand on.
+    // Dreamers: hop along waypoints, or ride whatever tile they stand on.
     skins.forEach((_, who) => {
       const d = dreamerRefs.current[who];
       if (!d) return;
+      const f = dfx[who];
       const w = walker.current;
       if (w && walk && walk.who === who) {
         moving = true;
         let step = WALK_SPEED * dt;
         while (step > 0 && w.seg < w.pts.length) {
           if (w.jumps[w.seg]) {
+            // The impossible join: a blink of light at both ends.
+            if (!reduced) {
+              const a = w.pts[w.seg - 1];
+              const b = w.pts[w.seg];
+              pools.spark.burst(now, a.x, a.y + 0.2, a.z, 6, 0.8, 0.6, 0.08, colors.magic);
+              pools.spark.burst(now, b.x, b.y + 0.2, b.z, 6, 0.8, 0.6, 0.08, colors.magic);
+            }
             w.seg++;
             continue;
           }
@@ -332,6 +609,27 @@ export function Board() {
           const remain = len * (1 - w.t);
           if (step >= remain) {
             step -= remain;
+            if (w.tops[w.seg]) {
+              // Touchdown on a tile: a small squash and a puff of dust.
+              f.step = now;
+              if (!reduced)
+                for (let k = 0; k < 4; k++) {
+                  const ang = (k / 4) * Math.PI * 2 + now;
+                  pools.dust.emit(
+                    now,
+                    b.x,
+                    b.y + 0.04,
+                    b.z,
+                    Math.cos(ang) * 0.55,
+                    0.12,
+                    Math.sin(ang) * 0.55,
+                    0.5,
+                    0.17,
+                    colors.dust,
+                    0.3,
+                  );
+                }
+            }
             w.seg++;
             w.t = 0;
           } else {
@@ -340,19 +638,42 @@ export function Board() {
           }
         }
         if (w.seg >= w.pts.length) {
-          d.position.copy(w.pts[w.pts.length - 1]);
+          const end = w.pts[w.pts.length - 1];
+          d.position.copy(end);
+          f.hop = -1;
+          f.land = now;
+          if (!reduced)
+            for (let k = 0; k < 7; k++) {
+              const ang = (k / 7) * Math.PI * 2;
+              pools.dust.emit(
+                now,
+                end.x,
+                end.y + 0.04,
+                end.z,
+                Math.cos(ang) * 0.8,
+                0.15,
+                Math.sin(ang) * 0.8,
+                0.6,
+                0.2,
+                colors.dust,
+                0.25,
+              );
+            }
           walker.current = null;
           walkDone(w.seq);
         } else {
           const a = w.pts[w.seg - 1];
           const b = w.pts[w.seg];
           d.position.lerpVectors(a, b, w.t);
-          d.position.y += Math.abs(Math.sin(w.t * Math.PI)) * 0.08;
+          // One hop per tile: the first half-segment rises, the second lands.
+          f.hop = w.tops[w.seg] ? 0.5 + w.t * 0.5 : w.t * 0.5;
+          if (!reduced) d.position.y += Math.sin(f.hop * Math.PI) * HOP;
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           if (Math.abs(dx) + Math.abs(dz) > 0.01) heading.current[who] = Math.atan2(dx, dz);
         }
       } else {
+        f.hop = -1;
         tileSurface(level, view.pos[who], anims.current, scratch, tiles);
         d.position.copy(scratch);
       }
@@ -362,15 +683,61 @@ export function Board() {
 
     if (wispRef.current && dreamerRefs.current[0]) {
       const p = dreamerRefs.current[0].position;
-      const t = clock.elapsedTime;
-      wispRef.current.position.set(
-        p.x - 0.45 + Math.cos(t) * 0.1,
-        p.y + 1.15 + Math.sin(t * 2) * 0.08,
-        p.z + 0.25 + Math.sin(t) * 0.1,
-      );
+      const wp = wispRef.current.position;
+      if (reduced) wp.set(p.x - 0.45, p.y + 1.2, p.z + 0.25);
+      else {
+        wp.set(
+          p.x - 0.45 + Math.cos(now) * 0.1,
+          p.y + 1.15 + Math.sin(now * 2) * 0.08,
+          p.z + 0.25 + Math.sin(now) * 0.1,
+        );
+        if (!low && now - lastTrail.current > 0.14) {
+          lastTrail.current = now;
+          pools.spark.emit(
+            now,
+            wp.x,
+            wp.y - 0.05,
+            wp.z,
+            (Math.random() - 0.5) * 0.2,
+            -0.1,
+            (Math.random() - 0.5) * 0.2,
+            0.9,
+            0.07,
+            colors.gold,
+            -0.05,
+          );
+        }
+      }
     }
+
+    // Reach dots breathe gently.
+    mats.dot.opacity = reduced ? 0.95 : 0.82 + Math.sin(now * 3) * 0.13;
+
+    // Tap ripples.
+    for (const r of ripples) {
+      const age = now - r.start;
+      const on = age >= 0 && age < 0.55;
+      r.ring.visible = r.flash.visible = on;
+      if (!on) continue;
+      const k = age / 0.55;
+      const e = 1 - Math.pow(1 - k, 3);
+      r.ring.scale.setScalar(reduced ? 1 : 0.55 + e * 0.75);
+      r.ringMat.opacity = (1 - k) * 0.95;
+      r.flash.scale.setScalar(0.95);
+      r.flashMat.opacity = (1 - k) * (1 - k) * 0.55;
+    }
+
+    pools.dust.update(now, camera.zoom, gl.getPixelRatio());
+    pools.spark.update(now, camera.zoom, gl.getPixelRatio());
     runtime.animating = moving;
   });
+  // Leaving mid-walk or mid-turn must not leave the frame driver boosting in the lobby.
+  useEffect(
+    () => () => {
+      runtime.animating = false;
+    },
+    [],
+  );
 
   /* ------------------------------------------------ reach dots and hint */
   const cfg = getConfig(level, view.mechs);
@@ -399,11 +766,8 @@ export function Board() {
   const statics = level.tiles.filter((t) => !t.group);
   return (
     <group>
-      <hemisphereLight args={['#ffffff', '#5a6b8f', 1.5]} />
-      <directionalLight position={[3, 10, 7]} intensity={2.1} />
-
       {statics.map((t) => (
-        <Tile key={t.id} t={t} level={level} plate={plateTiles.has(t.id) || t.look === 'plate'} />
+        <Tile key={t.id} t={t} level={level} plate={plateTiles.has(t.id) || t.look === 'plate'} onTap={onTile} />
       ))}
 
       {level.mechs.map((m, mi) => {
@@ -421,7 +785,9 @@ export function Board() {
                 const s = lensSize(m, view.mechs[mi]);
                 const i = Math.max(0, Math.min(s - 1, Math.round((e.point.x - m.anchor[0]) * m.grow[0])));
                 const k = Math.max(0, Math.min(s - 1, Math.round((e.point.z - m.anchor[2]) * m.grow[1])));
-                useGameStore.getState().tapTile(`${m.id}:${i}:${k}`);
+                const id = `${m.id}:${i}:${k}`;
+                const refused = tapRefused(() => useGameStore.getState().tapTile(id));
+                onTile(id, refused);
               }}
             />
           );
@@ -436,7 +802,15 @@ export function Board() {
               }}
             >
               {groupTiles.map((t) => (
-                <Tile key={t.id} t={t} level={level} offset={origin} mi={mi} plate={plateTiles.has(t.id)} />
+                <Tile
+                  key={t.id}
+                  t={t}
+                  level={level}
+                  offset={origin}
+                  mi={mi}
+                  plate={plateTiles.has(t.id)}
+                  onTap={onTile}
+                />
               ))}
             </group>
           </group>
@@ -444,22 +818,31 @@ export function Board() {
       })}
 
       {level.mechs.map((m, mi) => (
-        <Handle key={m.id} m={m} mi={mi} hinted={hint?.t === 'turn' && hint.mech === mi} locked={lock === mi} />
+        <Handle
+          key={m.id}
+          m={m}
+          mi={mi}
+          hinted={hint?.t === 'turn' && hint.mech === mi}
+          locked={lock === mi}
+          anim={anims.current[mi]}
+          onTap={onHandle}
+        />
       ))}
 
-      {goal && <Door at={goal} />}
+      {goal && <Door at={goal} burst={doorBurst.current} />}
 
       {reach.map((id) => {
         const p = surf(id);
-        return p ? <mesh key={id} geometry={dotGeo} material={mats.dot} position={p} /> : null;
+        return p ? <mesh key={id} geometry={reachDotGeo} material={mats.dot} position={p} renderOrder={2} /> : null;
       })}
-      {hintTile && <HintRing at={hintTile} />}
+      {hintTile && <HintMarker at={hintTile} />}
 
       {skins.map((skin, who) => (
         <Dreamer
           key={who}
           skin={skin}
           masked={isDuel && who === 1 && play.mode === 'echo'}
+          fx={dfx[who]}
           ref={(r) => {
             dreamerRefs.current[who] = r;
           }}
@@ -471,17 +854,17 @@ export function Board() {
         <Prop key={i} def={p} world={level.world} />
       ))}
       <Floor level={level} />
+
+      <primitive object={pools.dust.points} />
+      <primitive object={pools.spark.points} />
+      {ripples.map((r, i) => (
+        <group key={i}>
+          <primitive object={r.ring} />
+          <primitive object={r.flash} />
+        </group>
+      ))}
     </group>
   );
-}
-
-function HintRing({ at }: { at: Vector3 }) {
-  const r = useRef<Mesh>(null);
-  const mats = worldMats('palace');
-  useFrame(({ clock }) => {
-    if (r.current) r.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 6) * 0.15);
-  });
-  return <mesh ref={r} geometry={ringGeo} material={mats.hintRing} position={at} rotation-x={-HALF_PI} />;
 }
 
 /** Support pillars under the lowest static tiles, so islands read as built, not floating crumbs. */
@@ -516,7 +899,7 @@ function Floor({ level }: { level: LevelDef }) {
           position={[c.x, c.y0 + c.h / 2, c.z]}
           scale={[0.86, c.h, 0.86]}
           geometry={boxGeo}
-          material={mats.dark}
+          material={mats.pillar}
         />
       ))}
     </>

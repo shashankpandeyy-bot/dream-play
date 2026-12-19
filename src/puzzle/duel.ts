@@ -131,11 +131,13 @@ export function echoChoose(level: LevelDef, s: DuelState, brain: EchoBrain): Ech
   const me = s.turn;
   const actions = duelActions(level, s);
   if (!actions.length) return null;
-  if (brain.rng() < (1 - brain.skill) * 0.22) {
+  if (brain.rng() < (1 - brain.skill) * 0.12) {
     const action = actions[Math.floor(brain.rng() * actions.length)];
     return { action, thought: 'Echo is daydreaming…' };
   }
   const deep = brain.skill >= 0.4;
+  // A sharp Echo also checks its own follow-up (3 plies) when the board is small enough to stay instant.
+  const deeper = brain.skill >= 0.85 && actions.length * actions.length <= 400;
   let best: DuelAction = actions[0];
   let bestScore = -Infinity;
   let bestReason = '';
@@ -147,7 +149,13 @@ export function echoChoose(level: LevelDef, s: DuelState, brain: EchoBrain): Ech
     else {
       score = Infinity;
       for (const b of duelActions(level, r)) {
-        const v = evaluate(level, applyDuel(level, r, b).state, me);
+        const rb = applyDuel(level, r, b).state;
+        let v = evaluate(level, rb, me);
+        if (deeper && rb.winner === -1) {
+          let mine = -Infinity;
+          for (const c of duelActions(level, rb)) mine = Math.max(mine, evaluate(level, applyDuel(level, rb, c).state, me));
+          if (mine > -Infinity) v = mine;
+        }
         if (v < score) score = v;
       }
       if (score === Infinity) score = evaluate(level, r, me);
@@ -157,7 +165,7 @@ export function echoChoose(level: LevelDef, s: DuelState, brain: EchoBrain): Ech
       const after = Math.min(CAP, duelDistance(level, r.pos[1 - me], r.mechs));
       reason = after > before ? 'Echo blocks your path.' : 'Echo opens a way forward.';
     } else reason = r.winner === me ? 'Echo dives for the door!' : 'Echo moves closer.';
-    score += (brain.rng() - 0.5) * (1 - brain.skill) * 3;
+    score += (brain.rng() - 0.5) * (1 - brain.skill) * 2;
     if (score > bestScore) {
       bestScore = score;
       best = a;
@@ -168,8 +176,17 @@ export function echoChoose(level: LevelDef, s: DuelState, brain: EchoBrain): Ech
 }
 
 /** Echo's strength for a player rating 0–100, so duels stay close. */
-export function echoSkillFor(rating: number, setting: 'adaptive' | 'easy' | 'hard') {
-  if (setting === 'easy') return 0.15;
-  if (setting === 'hard') return 0.95;
-  return Math.max(0.15, Math.min(0.95, 0.2 + rating / 110));
+export function echoSkillFor(
+  rating: number,
+  setting: 'adaptive' | 'easy' | 'hard',
+  tier: 'beginner' | 'intermediate' | 'pro' = 'beginner',
+) {
+  if (setting === 'easy') return 0.3;
+  if (setting === 'hard') return 1;
+  // Adaptive Echo starts as a real threat and is near-perfect against strong players.
+  const adaptive = Math.max(0.45, Math.min(0.98, 0.45 + rating / 160));
+  // The story difficulty sets a floor: sharp from the start on Intermediate, flawless on Pro.
+  if (tier === 'pro') return 1;
+  if (tier === 'intermediate') return Math.max(0.8, adaptive);
+  return adaptive;
 }
