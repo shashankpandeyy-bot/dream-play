@@ -586,12 +586,11 @@ export function MapScreen() {
             </span>
           </span>
         </header>
-        <div className="tier-tabs rise" role="tablist" aria-label="Difficulty" style={vars({ '--i': 1 })}>
+        <div className="tier-tabs rise" role="group" aria-label="Difficulty" style={vars({ '--i': 1 })}>
           {TIERS.map((t) => (
             <button
               key={t.id}
-              role="tab"
-              aria-selected={tier === t.id}
+              aria-pressed={tier === t.id}
               className={`tier-tab tier-${t.id} framed no-brk ${tier === t.id ? 'on' : ''}`}
               onClick={() => {
                 tap();

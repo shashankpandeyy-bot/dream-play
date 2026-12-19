@@ -617,6 +617,11 @@ export const useGameStore = create<Store>((set, get) => {
       const p = get().play;
       if (!p?.story || p.walk || p.over) return;
       const r = p.story;
+      // The current hint is still on the board (a double tap, say): repeat it for free.
+      if (p.hint) {
+        say(`Still the same step. Next: ${sayAction(p.level, p.hint)}.`);
+        return;
+      }
       const allowed = tierInfo(p.tier).hints;
       if (r.hints >= allowed) {
         sfx.blocked();

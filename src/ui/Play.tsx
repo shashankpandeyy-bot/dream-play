@@ -281,9 +281,10 @@ function StoryHUD() {
         </button>
         <button
           className={`act-btn hint ${offer ? 'pulse' : ''} ${noHints ? 'none' : ''}`}
-          aria-label="Hint"
+          aria-label={hintLabel === 'Hint' ? 'Hint' : `Hint, ${hintLabel}`}
           aria-describedby="hint-cost"
-          disabled={h.walking || h.over || noHints}
+          aria-disabled={noHints || undefined}
+          disabled={h.walking || h.over}
           onClick={() => {
             setOffer(false);
             unlockAudio();

@@ -77,7 +77,8 @@ export function initialTier(h: DeviceHints): QualityTier {
     const weak = (h.deviceMemory !== undefined && h.deviceMemory < 4) || cores < 4;
     return weak ? 'low' : 'medium';
   }
-  const mem = h.deviceMemory ?? 4;
+  // Safari and Firefox report no deviceMemory: decide by cores alone there.
+  const mem = h.deviceMemory ?? (cores >= 8 ? 8 : 4);
   return mem >= 8 && cores >= 8 ? 'high' : 'medium';
 }
 

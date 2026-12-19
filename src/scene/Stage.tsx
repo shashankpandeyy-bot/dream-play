@@ -64,20 +64,35 @@ const pacing = { full: true };
  */
 function FrameDriver({ idleFps }: { idleFps: number }) {
   const invalidate = useThree((s) => s.invalidate);
+  const boostUntil = useRef(0);
+  const lastFrame = useRef(0);
+  // While anything moves, an invalidate inside the frame schedules the very next one, so R3F's own
+  // loop runs at the display rate. (Invalidating from a separate rAF only gets every other frame.)
+  useFrame(() => {
+    const now = performance.now();
+    lastFrame.current = now;
+    if (runtime.animating) boostUntil.current = Math.max(boostUntil.current, now + 700);
+    const full = idleFps === 0 || now < boostUntil.current;
+    pacing.full = full;
+    if (full) invalidate();
+  });
   useEffect(() => {
     let id = 0;
-    let last = 0;
-    let boostUntil = 0;
-    const boost = (ms: number) => (boostUntil = Math.max(boostUntil, performance.now() + ms));
+    let lastKick = 0;
+    const boost = (ms: number) => {
+      boostUntil.current = Math.max(boostUntil.current, performance.now() + ms);
+      invalidate();
+    };
     boost(1500);
-    const interval = 1000 / idleFps;
+    const interval = idleFps > 0 ? 1000 / idleFps : 0;
     const tick = (t: number) => {
       id = requestAnimationFrame(tick);
-      if (runtime.animating) boost(700);
-      const full = t < boostUntil;
-      pacing.full = full;
-      if (full || t - last >= interval - 5) {
-        last = t;
+      const full = idleFps === 0 || t < boostUntil.current || runtime.animating;
+      if (full) {
+        // The loop drives itself; restart it only if it stopped (after a pause, say).
+        if (t - lastFrame.current > 100) invalidate();
+      } else if (t - lastKick >= interval - 5) {
+        lastKick = t;
         invalidate();
       }
     };
@@ -145,18 +160,13 @@ function ProgramWarmup() {
     const g = group.current;
     if (!g) return;
     let dead = false;
+    // three compiles the materials of hidden objects too, so the group never has to be drawn.
     const timer = window.setTimeout(() => {
-      g.visible = true;
-      gl.compileAsync(scene, camera)
-        .catch(() => undefined)
-        .finally(() => {
-          if (!dead) g.visible = false;
-        });
+      if (!dead) gl.compileAsync(scene, camera).catch(() => undefined);
     }, 700);
     return () => {
       dead = true;
       clearTimeout(timer);
-      g.visible = false;
     };
   }, [gl, scene, camera]);
   return (
@@ -286,7 +296,8 @@ export function Stage() {
       <Canvas
         orthographic
         dpr={[1, q.maxDpr]}
-        frameloop={paused ? 'never' : q.idleFps ? 'demand' : 'always'}
+        // One mode for every tier, so a tier change never resets the clock (particles key off it).
+        frameloop={paused ? 'never' : 'demand'}
         gl={{ antialias, alpha: true, powerPreference: 'high-performance', stencil: false }}
         camera={{ position: [40, 40, 40], zoom: 50, near: 0.1, far: 400 }}
         onCreated={({ gl, scene }) => {
@@ -296,7 +307,7 @@ export function Stage() {
           if (import.meta.env.DEV || import.meta.env.MODE === 'perf') Object.assign(window, { __dreamplay: { gl, scene, runtime, store: useGameStore } });
         }}
       >
-        {q.idleFps > 0 && <FrameDriver idleFps={q.idleFps} />}
+        <FrameDriver idleFps={q.idleFps} />
         <TierWatch resetKey={`${screen}:${playLevel?.id ?? ''}:${paused}`} />
         <ProgramWarmup />
         <IsoCamera bounds={onBoard ? bounds : LOBBY_BOUNDS} pad={pad} maxZoom={onBoard ? 72 : 120} />

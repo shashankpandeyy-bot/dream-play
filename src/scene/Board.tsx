@@ -731,6 +731,13 @@ export function Board() {
     pools.spark.update(now, camera.zoom, gl.getPixelRatio());
     runtime.animating = moving;
   });
+  // Leaving mid-walk or mid-turn must not leave the frame driver boosting in the lobby.
+  useEffect(
+    () => () => {
+      runtime.animating = false;
+    },
+    [],
+  );
 
   /* ------------------------------------------------ reach dots and hint */
   const cfg = getConfig(level, view.mechs);
