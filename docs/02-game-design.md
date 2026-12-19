@@ -31,6 +31,16 @@ Mira is lost in layered dreams. Each dream is a small isometric diorama. The dre
 
 Safety rules: a mechanism will not move if it would drop or crush a dreamer, or turn a bridge someone is standing on.
 
+## Difficulty tiers
+
+The player picks a tier before each story run. Each tier is its own pack of 12 dreams (4 per world), with its own stars and unlocks (`src/puzzle/tiers.ts`).
+
+| Tier | Pack | Par range | Hints per dream | 3 stars | 2 stars | Echo (adaptive) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Beginner | `levels.ts` | 1–14 | Unlimited | 0 hints, moves ≤ par + ⌊par/6⌋ | ≤ 1 hint, moves ≤ ⌈1.5·par⌉ + 1 | 0.45–0.98, follows Dream Sense |
+| Intermediate | `levels-intermediate.ts` | about 8–20 | 2 | 0 hints, moves ≤ par | ≤ 1 hint, moves ≤ ⌈1.25·par⌉ + 1 | at least 0.8 |
+| Pro | `levels-pro.ts` | about 16–30 | 0 | moves ≤ par | moves ≤ par + 2 | 1.0 |
+
 ## Modes
 
 - **Story:** 12 levels in 3 worlds of 4. Stars: 3 for no hints and moves ≤ par + ⌊par/6⌋ (one spare move per six on long dreams); 2 for ≤1 hint and moves ≤ ⌈1.5·par⌉+1; otherwise 1. Clearing a level unlocks the next.

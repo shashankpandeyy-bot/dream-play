@@ -39,7 +39,10 @@ In the Claude desktop app, preview with `preview_start` name `dream-play-dev` (p
   - `rules.ts`: tiles, mechanisms, the illusion rule, safety checks.
   - `solver.ts`: BFS for par and hints; results are cached per level.
   - `duel.ts`: duel rules and Echo.
-  - `levels.ts`: level data.
+  - `levels.ts`: the Beginner pack, the duel arenas and the level-building helpers.
+  - `levels-intermediate.ts`, `levels-pro.ts`: the Intermediate and Pro packs. `tiers.ts` ties the three packs together (`PACKS`, `TIERS`, `tierOfLevel`).
+  - Stars, hints and Echo's strength depend on the tier: `starsFor` in `profile.ts`, `tierInfo(t).hints` in the store, `echoSkillFor(..., tier)` in `duel.ts`.
+  - Every story level in every pack must pass `tests/unit/puzzle.test.ts`; each pack also has its own par-band test.
   - Every level must pass `tests/unit/puzzle.test.ts`: solvable, no overlapping tiles in any reachable state, every mechanism reachable by a handle or plate.
 - **The illusion rule:**
   - The camera is orthographic and looks along (1,1,1).
@@ -75,7 +78,9 @@ docs           design docs                          reference   v3 single-file b
 
 ## Publishing
 
-`npm run build`, then publish every file in `dist/` with `publish_files`.
+- **Vercel (public):** https://dream-play-seven.vercel.app. The Vercel project `dream-play` is connected to the GitHub repo: a push to `main` deploys production, and a pull request gets a preview link. `vercel.json` sets the build and long-lived caching for `assets/`. To deploy by hand: `npx vercel deploy --prod`.
+- **GitHub Actions** (`.github/workflows/ci.yml`) runs typecheck, unit tests, lint, build and the Playwright smoke test on every pull request and push to `main`.
+- **Claude artifact:** `npm run build`, then publish every file in `dist/` with `publish_files`.
 - The puzzle build is the artifact "Dream Play", slug `b6a511de-0271-4fee-9172-4439c61b6afc`.
 - The old hackathon artifact (slug `3e146724-…`) stays untouched.
 
